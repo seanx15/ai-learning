@@ -1,0 +1,10 @@
+[project]
+name = "courseware"
+version = "0.1.0"
+description = "配套代码：纯 numpy 的多层感知机，以及 MNIST 训练轨迹的录制"
+requires-python = ">=3.12"
+dependencies = ["numpy"]
+
+# 配套代码是脚本和 notebook，不是要安装的库：src/ 由脚本自己加入 sys.path。
+[tool.uv]
+package = false

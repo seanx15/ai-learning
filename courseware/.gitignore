@@ -1,0 +1,5 @@
+# MNIST 原始数据（约 11 MB）：手动下载放到本地 data/ 下，不纳入版本库；data.py 只读本地文件，不联网下载
+data/
+
+.venv/
+__pycache__/

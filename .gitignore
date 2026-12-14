@@ -1,0 +1,8 @@
+.venv/
+.cache/
+__pycache__/
+node_modules/
+.pnpm-store/
+frontend/.shots/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,397 @@
+@import "tailwindcss" source(none);
+/* 正文排版：官方 shadcn/typeset 样式表 + 随构建内联的 Geist 可变字体。 */
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+@import "./typeset.css";
+/* 只扫描源码：构建产物（dist、dist-harness-*）里残留的类名不该再生成 CSS。 */
+@source "./**/*.{ts,tsx}";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* 官方 Sidebar 的滚动容器用 no-scrollbar 隐藏滚动条；shadcn 的这份工具类不在本项目里，补上。 */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* 官方 Code Block 用到的通用工具类：shadcn/tailwind.css 由 shadcn 包提供，本项目未装该包，按相同定义补上。
+   scroll-fade-x / scroll-fade-y 是滚动边缘渐隐；本页代码区没有渐隐也不影响布局与滚动，暂不引入。 */
+@utility min-h-lh {
+  min-height: 1lh;
+}
+
+@utility scrollbar-thin {
+  scrollbar-width: thin;
+}
+
+/* vega 组件的标题用官方 shadcn/tailwind.css 里的 cn-font-heading（字体变量走 --font-heading）。 */
+@utility cn-font-heading {
+  font-family: var(--font-heading);
+}
+
+@theme inline {
+  /* shadcn/ui 官方语义色（vega style + neutral 基础色，深色默认）。 */
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+/* 页面里沿用的一层别名：全部指向 shadcn token，图示与画布读同一套颜色。 */
+  --color-bg: var(--background);
+  --color-panel: var(--card);
+  --color-soft: var(--muted);
+  --color-line: var(--border);
+  --color-fg: var(--foreground);
+  --color-highlight: var(--primary);
+  --color-pos: var(--pos);
+  --color-neg: var(--neg);
+  --color-target: var(--target);
+  --color-lit: var(--lit);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --font-sans: -apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+  --font-mono: "Fira Code", ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+
+/* typeset 的正文 preset 读这两个变量；字体文件由 @fontsource 打包后随单文件产物内联。
+   --font-heading 是 vega 主题里的标题字体变量（官方值即 var(--font-sans)），cn-font-heading 读它。 */
+:root {
+  /* Geist 没有中文字形，中文回退到与 --font-sans 同一套系统字体栈，正文里中英文混排才一致。 */
+  --font-geist: 'Geist Variable', -apple-system, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif;
+  --font-geist-mono: 'Geist Mono Variable', 'Fira Code', ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  --font-heading: var(--font-sans);
+}
+
+/* 正文 surface 的 typeset preset（官方 docs 配置）：只作用于标了 typeset typeset-docs 的容器。 */
+.typeset-docs {
+  --typeset-font-body: var(--font-geist);
+  --typeset-font-heading: var(--font-geist);
+  --typeset-font-mono: var(--font-geist-mono);
+  --typeset-size: 15px;
+  --typeset-leading: 1.75;
+  --typeset-flow: 1.25em;
+}
+
+/* 原始 CSS 变量别名：非 Tailwind 的样式、SVG 图示和画布直接读这些名字。 */
+:root,
+.dark {
+  --bg: var(--background);
+  --panel: var(--card);
+  --soft: var(--muted);
+  --line: var(--border);
+  --fg: var(--foreground);
+  --accent: var(--primary);
+  --danger: var(--destructive);
+  --on-accent: var(--primary-foreground);
+}
+
+/* 浅色主题：shadcn/ui 官方 vega style 的 neutral 主题 token（与 baseColor=neutral 的官方值一致） */
+:root {
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.708 0 0);
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+  --chart-5: oklch(0.269 0 0);
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: oklch(0.205 0 0);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.97 0 0);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-ring: oklch(0.708 0 0);
+  --radius: 0.625rem;
+  --sidebar-width: 16rem;
+  --sidebar-width-mobile: 18rem;
+  --sidebar-width-icon: 3rem;
+
+  /* 数据可视化专用：正例、反例、点亮，保持两种可区分的颜色 */
+  --pos: oklch(0.63 0.19 45);
+  --neg: oklch(0.55 0.17 255);
+  /* 目标值（样本的目标输出）：青绿，与橙 --pos、蓝 --neg、近黑 --fg 都分得开。 */
+  --target: oklch(0.55 0.11 175);
+  --lit: oklch(0.83 0.17 85);
+
+  /* 画布配色，旋钮网络和图表读取这些变量，全部从主题 token 派生 */
+  --k-pos: var(--pos);
+  --k-neg: var(--neg);
+  --k-target: var(--target);
+  --k-zero: var(--muted-foreground);
+  --k-pulse: var(--foreground);
+  --k-body: var(--card);
+  --k-ring: oklch(0.922 0 0);
+  --k-track: var(--muted);
+  --k-needle: var(--foreground);
+  --k-text: var(--foreground);
+  --k-sub: var(--muted-foreground);
+  --k-lit: var(--lit);
+  --k-glow: rgba(242, 204, 96, 0.45);
+  --k-on: var(--neg);
+  --k-line: oklch(0.922 0 0);
+}
+
+/* 深色主题（默认）：shadcn/ui 官方 vega style 的 neutral 主题 token */
+.dark {
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.556 0 0);
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+  --chart-5: oklch(0.269 0 0);
+  --sidebar: oklch(0.205 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.488 0.243 264.376);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.556 0 0);
+
+  --pos: oklch(0.72 0.17 45);
+  --neg: oklch(0.68 0.15 255);
+  /* 目标值（样本的目标输出）：暗色下提亮，青绿在暗底上清晰且不与橙/蓝混淆。 */
+  --target: oklch(0.78 0.13 175);
+  --lit: oklch(0.85 0.16 85);
+
+  --k-pos: var(--pos);
+  --k-neg: var(--neg);
+  --k-target: var(--target);
+  --k-zero: var(--muted-foreground);
+  --k-pulse: var(--foreground);
+  --k-body: var(--card);
+  --k-ring: oklch(0.32 0 0);
+  --k-track: var(--muted);
+  --k-needle: var(--foreground);
+  --k-text: var(--foreground);
+  --k-sub: var(--muted-foreground);
+  --k-lit: var(--lit);
+  --k-glow: rgba(242, 204, 96, 0.35);
+  --k-on: var(--neg);
+  --k-line: oklch(0.32 0 0);
+}
+
+@layer base {
+  /* shadcn/ui 官方约定：没写颜色的边框一律用 --border（Tailwind v4 默认是 currentColor，会画出白线）。 */
+  * {
+    border-color: var(--border);
+  }
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  code,
+  pre,
+  kbd {
+    font-family: var(--font-mono);
+    font-variant-ligatures: none;
+  }
+  button {
+    cursor: pointer;
+  }
+  :where(a, button, input, [tabindex], [role="switch"], [role="slider"]):focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 3px;
+  }
+}
+
+/* 跳到正文：目录展开时占 16rem，链接落在正文一侧；窄屏目录是抽屉，正文从 0 开始。 */
+.skip-link {
+  position: fixed;
+  top: 0.75rem;
+  left: calc(var(--sidebar-width, 16rem) + 0.75rem);
+  z-index: 60;
+  max-width: calc(100vw - 6rem);
+  border: 1px solid var(--accent);
+  border-radius: 0.375rem;
+  background: var(--panel);
+  padding: 0.5rem 0.75rem;
+  color: var(--fg);
+  transform: translateY(calc(-100% - 1rem));
+}
+.skip-link:focus {
+  transform: translateY(0);
+}
+@media (max-width: 767px) {
+  .skip-link {
+    left: 0.75rem;
+  }
+}
+
+/* 两侧留独立槽位，正文保持居中；手柄不盖住正文或左侧时间轴。 */
+.resizable-content-frame {
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr) 1.5rem;
+  align-items: start;
+  width: min(100%, calc(var(--preferred-content-width, 900px) + 3rem));
+  min-width: 0;
+  margin-inline: auto;
+}
+.resizable-content-column {
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
+}
+/* 左右两条边缘的手柄用 Tailwind 工具类写在组件里：透明感应区 + 首尾渐隐的高光指示条，默认不可见。 */
+.is-resizing-content,
+.is-resizing-content * {
+  cursor: ew-resize !important;
+  user-select: none !important;
+}
+.demo-container {
+  min-width: 0;
+  container-type: inline-size;
+  container-name: lesson-demo;
+}
+@media (max-width: 767px) {
+  .resizable-content-frame {
+    grid-template-columns: minmax(0, 1fr);
+    width: 100%;
+  }
+  .resizable-content-column {
+    grid-column: 1;
+  }
+}
+
+/* 正文里的独立公式：typeset 不接管 KaTeX 的输出，横向溢出必须由这里兜住，
+   否则长公式会撑破阅读列。只允许横向滚动：公式的 strut 会让内容高出容器几像素，
+   不显式关掉 overflow-y 的话它会被 overflow-x 隐式变成 auto，冒出垂直滚动条；
+   正文行高 1.75 又会让公式容器的行盒高于公式本身，内容被裁掉一点。 */
+.typeset .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  line-height: normal;
+  /* KaTeX 的字形（分式横线、上下标）会超出它的行盒几像素，实测顶部最多约 6px、底部约 6px；
+     不给上下留内边距的话，overflow-y: hidden 会把公式顶部/底部裁掉一点（如 a_j^{(s)} 的上标）。
+     上下各留 6px，既完整显示又不触发垂直滚动条；水平溢出仍由 overflow-x 兜住。 */
+  padding: 6px 0;
+}
+
+/* typeset 的表格默认按内容收缩、贴在左边；讲义里的表格铺满整行。 */
+.typeset table {
+  width: 100%;
+}
+
+/* 激活函数面板里的 function-plot 图表：配色跟随主题 */
+.activation-plot .function-plot {
+  display: block;
+  overflow: visible;
+}
+.activation-plot .function-plot .tick text {
+  fill: var(--muted-foreground);
+  font-size: 10px;
+}
+/* 网格线：function-plot 给 .axis line / .tick line 写了内联 opacity=0.1；这里覆盖成主题的网格色（--border），
+   否则暗色下几乎看不见。轴线（.axis .domain）由文末的 .function-plot .axis .domain 规则着成 --muted-foreground，
+   这里不再匹配 .axis path，免得把那条规则盖掉。 */
+.activation-plot .function-plot .axis line,
+.activation-plot .function-plot .tick line {
+  stroke: var(--line);
+  opacity: 1;
+}
+.activation-plot .function-plot .x.axis-label,
+.activation-plot .function-plot .y.axis-label {
+  fill: var(--muted-foreground);
+  font-size: 11px;
+}
+.activation-plot .function-plot .annotations path {
+  stroke: var(--pos);
+  stroke-dasharray: 3 3;
+}
+.activation-plot .function-plot .zoom-and-drag {
+  fill: none;
+  stroke: none;
+}
+
+/* 正文最后一块不留大段空白：末尾只保留一小段呼吸空间，避免底部出现大片纯背景色。 */
+#lesson-content {
+  padding-bottom: 2rem;
+}
+#lesson-content > :last-child {
+  margin-bottom: 0;
+}
+
+/* function-plot 自己生成的坐标轴/刻度不跟随主题（刻度文字取 currentColor，暗色主题下是近黑的表面色）。
+   统一让激活函数图的刻度与轴线用主题的次级文字色，浅色/深色都清晰。 */
+.function-plot {
+  color: var(--muted-foreground);
+}
+.function-plot text {
+  fill: currentColor;
+}
+.function-plot .axis .domain {
+  stroke: var(--muted-foreground);
+  opacity: 0.7;
+}
