@@ -15,6 +15,7 @@
 
 共享层：`src/App.tsx`、`src/ui/*`、`src/engine/*`、`src/playback/*`、`src/charts/*`、`src/lessons/lesson01.tsx`、`src/scenes/lesson01/figures.tsx`、`src/index.css`、`vite.config.ts`、`scripts/check.mjs`；场景只在自己的目录里扩展，需要新的共享能力时优先放进共享层。
 共享层已支持：`Step.figures` 多图、`Step.outro`（演示下方收尾引语）、`Step.after`（演示之后的 React 内容，例如 MNIST 回放步骤下方的源码 Tabs + CodeBlock，渲染在演示之后、`outro` 之前）；以及无步骤章节——`Scene.steps` 可为空，`SceneSection` 把无步骤章节的 `<section>` 作为滚动侦测块（`data-scene`、`data-step="0"`，有步骤的章节不加，避免重复），`App.tsx`/页头在 `stepCount === 0` 时只显示「第 N / 7 节」与单个章节面包屑，`Timeline` 不渲染步数/展开箭头/步骤子项，`#chapter-summary` 可作为锚点与 hash 直接定位。全篇共 **7 节 13 步**（小结无步骤）。
+页面最底部（`ResizableContent` 内的最后一项、第 7 节小结之后）是 `data-page-footer` 英文署名「Designed by SeanX, implemented by DeepSeek-V4.1-Flash-1214」：纯文本、无链接，随正文滚动，不固定在视口；不参与滚动侦测（`[data-scene][data-step]` 只匹配章节块）。
 
 `figures.tsx` 里已有的图示可以直接引用（只读）：`NeuronFigure`、`XorFigure`、`MarkIFigure`、`BackpropFigure`、`DigitsFigure`、`PartsFigure`。
 

@@ -247,6 +247,10 @@ export function App({ lesson }: { lesson: Lesson }) {
                 {lesson.scenes.map((s, i) => (
                   <SceneSection key={s.id} scene={s} index={i} theme={theme} />
                 ))}
+                {/* 页脚：所有滚动内容的最底部（跟在第 7 节小结之后），随正文滚动，不固定在视口。 */}
+                <footer data-page-footer className="mt-16 border-t border-border/60 pb-2 pt-6 text-center text-xs tracking-wide text-muted-foreground text-balance">
+                  Designed by SeanX, implemented by DeepSeek-V4.1-Flash-1214
+                </footer>
               </ResizableContent>
             </div>
           </ScrollArea>

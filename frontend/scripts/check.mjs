@@ -4022,6 +4022,54 @@ check('descent-cards-maximize-ready', descentBefore.cards.map((c) => c.key).join
     && summaryBottom.chapter === '小结' && summaryBottom.step === '小结' && summaryBottom.current === 'page'
     && summaryBottom.separators === 0 && summaryBottom.activeStepLinks === 0 && summaryBottom.legacy === 0
     && summaryBottom.sectionScene === '6' && summaryBottom.sectionStep === '0' && summaryBottom.stepsInside === 0, summaryBottom)
+  // 页脚：所有滚动内容的最底部一行英文署名，跟在第 7 节小结之后；纯文本无链接，随正文滚动、不固定在视口。
+  const footerAtBottom = await page.evaluate(() => {
+    const el = document.querySelector('[data-page-footer]')
+    const scroller = document.querySelector('[data-main-scroll] [data-slot="scroll-area-viewport"]')
+    const summary = document.querySelector('#chapter-summary')
+    const sr = scroller?.getBoundingClientRect()
+    const r = el?.getBoundingClientRect()
+    const cs = el ? getComputedStyle(el) : null
+    return {
+      exists: !!el,
+      text: el?.textContent.replace(/\s+/g, ' ').trim() ?? null,
+      inScroller: !!el && !!scroller && scroller.contains(el),
+      afterSummary: !!el && !!summary && (summary.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
+      lastInColumn: el?.parentElement?.lastElementChild === el,
+      position: cs?.position ?? null,
+      links: el?.querySelectorAll('a[href]').length ?? -1,
+      visible: !!r && !!sr && r.height > 0 && r.top >= sr.top - 1 && r.bottom <= sr.bottom + 1,
+      insideViewportX: !!r && r.left >= -1 && r.right <= innerWidth + 1,
+      scrollTop: Math.round(scroller?.scrollTop ?? -1),
+      maxScroll: Math.round((scroller?.scrollHeight ?? 0) - (scroller?.clientHeight ?? 0)),
+      footerBottom: r ? Math.round(r.bottom) : null,
+      scrollerBottom: sr ? Math.round(sr.bottom) : null,
+    }
+  })
+  check('page-footer', footerAtBottom.exists && footerAtBottom.text === 'Designed by SeanX, implemented by DeepSeek-V4.1-Flash-1214'
+    && footerAtBottom.inScroller && footerAtBottom.afterSummary && footerAtBottom.lastInColumn
+    && footerAtBottom.position !== 'fixed' && footerAtBottom.position !== 'sticky' && footerAtBottom.links === 0
+    && footerAtBottom.visible && footerAtBottom.insideViewportX
+    && footerAtBottom.scrollTop >= footerAtBottom.maxScroll - 2, footerAtBottom)
+  // 不是固定在视口：滚到顶部时页脚在视口之外；再滚回底部，供后面的小结导航断言继续用。
+  await page.evaluate(() => { document.querySelector('[data-main-scroll] [data-slot="scroll-area-viewport"]').scrollTop = 0 })
+  await page.waitForTimeout(300)
+  const footerAtTop = await page.evaluate(() => {
+    const el = document.querySelector('[data-page-footer]')
+    const scroller = document.querySelector('[data-main-scroll] [data-slot="scroll-area-viewport"]')
+    const r = el?.getBoundingClientRect()
+    const sr = scroller?.getBoundingClientRect()
+    return {
+      top: r ? Math.round(r.top) : null,
+      bottom: r ? Math.round(r.bottom) : null,
+      scrollerBottom: sr ? Math.round(sr.bottom) : null,
+      scrollerTop: sr ? Math.round(sr.top) : null,
+      offscreen: !!r && !!sr && r.top >= sr.bottom - 1,
+    }
+  })
+  check('page-footer-scrolls-with-content', footerAtTop.offscreen, footerAtTop)
+  await scrollMainToBottom()
+  await page.waitForFunction(() => document.querySelector('[data-scene-chip][data-active="true"]')?.getAttribute('data-scene-chip') === '6')
   // 小结导航：点侧栏第 7 章 → hash #chapter-summary、焦点落在章节；直接带 hash 重新打开也能定位；
   // 面包屑（当前页「小结」）仍可点击并回到章节。
   await page.locator('[data-scene-chip="6"]').click()
