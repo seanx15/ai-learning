@@ -11,6 +11,7 @@ import { summaryScene } from '../scenes/lesson01/summary/scene'
 
 export const lesson01: Lesson = {
   id: '01',
+  series: '从神经元到大模型',
   title: '神经网络怎么学会认数字',
   // 整次分享的目标放在第一节之前，不属于任何一节。
   intro: {

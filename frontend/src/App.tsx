@@ -8,6 +8,7 @@ import {
   BreadcrumbSeparator,
 } from '@/components/ui/breadcrumb'
 import { Card } from '@/components/ui/card'
+import { Badge } from '@/components/ui/badge'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Separator } from '@/components/ui/separator'
 import { SidebarInset, SidebarProvider, SidebarTrigger, useSidebar } from '@/components/ui/sidebar'
@@ -245,11 +246,19 @@ export function App({ lesson }: { lesson: Lesson }) {
                   </section>
                 )}
                 {lesson.scenes.map((s, i) => (
-                  <SceneSection key={s.id} scene={s} index={i} theme={theme} />
+                  <SceneSection key={s.id} scene={s} index={i} theme={theme} last={i === lesson.scenes.length - 1} />
                 ))}
                 {/* 页脚：所有滚动内容的最底部（跟在第 7 节小结之后），随正文滚动，不固定在视口。 */}
-                <footer data-page-footer className="mt-16 border-t border-border/60 pb-2 pt-6 text-center text-xs tracking-wide text-muted-foreground text-balance">
-                  Designed by SeanX, implemented by DeepSeek-V4.1-Flash-1214
+                <footer data-page-footer className="mt-10 -mb-4 text-center text-xs tracking-wide text-muted-foreground text-balance sm:mt-12 sm:-mb-8">
+                  <Separator data-page-footer-separator className="mb-4" />
+                  Designed by SeanX &amp; Implemented by{' '}
+                  <Badge
+                    variant="outline"
+                    data-footer-model
+                    className="border-neg/40 bg-neg/10 align-middle text-neg"
+                  >
+                    DeepSeek-V4.1-Flash-1214
+                  </Badge>
                 </footer>
               </ResizableContent>
             </div>

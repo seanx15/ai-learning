@@ -209,7 +209,8 @@ export function CardNote({ children, className }: { children: ReactNode; classNa
  * 输入空间 / 隐藏表示等样本散点图共用的图例。
  * 点按目标值编码：目标 1 = 实心目标色圆点，目标 0 = 空心（目标色描边、暗底）圆点；
  * 与目标不符 = 红色圆环；当前样本 = 前景色虚线圆环。swatch 的颜色与图里的圆环/圆点逐一对应。
- * `plane` 只用于输入空间的三维视图：额外标出函数值 = 0.5 的平面与二维分界线的对应关系。
+ * `plane` 只用于第 4 节梯度下降（sigmoid）输入空间的三维视图：额外标出函数值 = 0.5 的平面与二维分界线的对应关系；
+ * 第 1/2/3 节的阶跃曲面三维视图不画 0.5 平面，也不传 plane。
  */
 export function SpaceLegend({ current = true, plane = false }: { current?: boolean; plane?: boolean }) {
   return (

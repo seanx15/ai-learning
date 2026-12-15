@@ -84,11 +84,11 @@ function DemoBlock({ scene, step, theme }: { scene: AnyScene; step: Step<DemoHan
  * 没有步骤的章节（如小结）只在标题下渲染 summary，并把整节作为滚动侦测的一个块
  * （data-scene / data-step=0），这样读到页底时阅读位置仍落在本节。
  */
-export function SceneSection({ scene, index, theme }: { scene: AnyScene; index: number; theme: Theme }) {
+export function SceneSection({ scene, index, theme, last = false }: { scene: AnyScene; index: number; theme: Theme; last?: boolean }) {
   const hasSteps = scene.steps.length > 0
   return (
     <section
-      className="mb-24 min-w-0 scroll-mt-8"
+      className={last ? 'min-w-0 scroll-mt-8' : 'mb-24 min-w-0 scroll-mt-8'}
       id={`chapter-${scene.id}`}
       tabIndex={-1}
       aria-labelledby={`chapter-title-${scene.id}`}

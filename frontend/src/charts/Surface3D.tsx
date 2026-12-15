@@ -141,6 +141,7 @@ function Marker({ pt, index, lo, hi, drop }: { pt: SurfacePoint; index: number; 
 
 /**
  * 函数值 = 0.5 的水平参考面：半透明 --neg 填充 + 四条边线 + 轻微网格。
+ * 只用于连续曲面（sigmoid，第 4 节输入空间）；阶跃曲面不画平面，也不画交线。
  * 画在曲面之后、样本点之前，既能看到曲面穿过它，也不会把目标点盖住。
  */
 function PlaneOverlay() {
@@ -169,7 +170,7 @@ function PlaneOverlay() {
   )
 }
 
-/** 二维分界线在三维里的对应物：函数值 = 0.5 平面与曲面的交线，橙色高亮，随权重/输入变化。 */
+/** 二维分界线在三维里的对应物：函数值 = 0.5 平面与 sigmoid 曲面的交线，橙色高亮，随权重/输入变化。 */
 function BoundaryOverlay({ segment, lo, hi }: { segment: BoundaryEndpoints; lo: number; hi: number }) {
   const [from, to] = segment.map(([a1, a2]) => project((a1 - lo) / (hi - lo), (a2 - lo) / (hi - lo), PLANE_Z))
   return (
@@ -193,13 +194,15 @@ function BoundaryOverlay({ segment, lo, hi }: { segment: BoundaryEndpoints; lo: 
  * 三维视图的静态 SVG 画法：底面是 a₁、a₂，高度是函数值。
  * 连续曲面按由远到近的顺序绘制，近处的面会盖住远处的面；阶跃函数分三层绘制：
  * 函数值为 0 的底面、竖直的崖壁、函数值为 1 的平台。
- * 绘制顺序：曲面 → 函数值 = 0.5 平面 → 交线（分界线）→ 样本点；样本点按目标值的高度画在曲面上方，
+ * 连续曲面（sigmoid）的绘制顺序：曲面 → 函数值 = 0.5 平面 → 交线（分界线）→ 样本点；
+ * 阶跃曲面（step）不画平面/交线，只有曲面 → 样本点。样本点按目标值的高度画在曲面上方，
  * 始终可见，它和当前曲面的高度差就是当前输出与目标的差距（目标 0 落在平台下面时也能看到）。
  * WebGL 不可用时用它代替可交互的 three.js 视图。
  */
 function Surface3DSvg({ kind, value, points = [], lo = -0.5, hi = 1.5, n = 24, labels = { x: 'a_{1}', y: 'a_{2}' }, ariaLabel, className = 'h-full w-full' }: SurfaceProps) {
   const ticks = axisTicks(lo, hi)
-  const boundary = boundarySegment(value, kind, lo, hi)
+  const showPlane = kind === 'smooth'
+  const boundary = showPlane ? boundarySegment(value, lo, hi) : null
 
   let surface: ReactNode
   if (kind === 'step') {
@@ -221,49 +224,52 @@ function Surface3DSvg({ kind, value, points = [], lo = -0.5, hi = 1.5, n = 24, l
       viewBox={`0 0 ${VIEW} ${VIEW}`}
       className={className}
       role="img"
-      aria-label={`${baseAria}；图中含函数值 = 0.5 的平面，它与曲面的交线就是二维视图里的分界线`}
+      aria-label={showPlane ? `${baseAria}；图中含函数值 = 0.5 的平面，它与曲面的交线就是二维视图里的分界线` : baseAria}
       data-surface-renderer="svg"
-      data-surface-plane={String(PLANE_Z)}
-      data-plane-height={String(PLANE_Z)}
-      data-surface-boundary={boundary ? 'true' : 'false'}
-      data-boundary-endpoints={boundaryEndpointsAttr(boundary)}
+      data-surface-plane={showPlane ? String(PLANE_Z) : undefined}
+      data-plane-height={showPlane ? String(PLANE_Z) : undefined}
+      data-surface-boundary={showPlane ? (boundary ? 'true' : 'false') : undefined}
+      data-boundary-endpoints={showPlane ? boundaryEndpointsAttr(boundary) : undefined}
     >
       {/* 底面后缘画在曲面下面：被曲面挡住的地方看不到。 */}
       <polyline points={`${LEFT.x},${LEFT.y} ${BACK.x},${BACK.y} ${RIGHT.x},${RIGHT.y}`} fill="none" stroke="var(--line)" strokeWidth={1} />
       {surface}
-      <PlaneOverlay />
-      {boundary && <BoundaryOverlay segment={boundary} lo={lo} hi={hi} />}
+      {showPlane && <PlaneOverlay />}
+      {showPlane && boundary && <BoundaryOverlay segment={boundary} lo={lo} hi={hi} />}
       {points.map((pt, i) => <Marker key={`m${i}`} pt={pt} index={i} lo={lo} hi={hi} drop={kind !== 'step'} />)}
       <Axis from={FRONT} to={RIGHT} normal={N1} label={labels.x} ticks={ticks} lo={lo} hi={hi} />
       <Axis from={FRONT} to={LEFT} normal={N2} label={labels.y} ticks={ticks} lo={lo} hi={hi} />
       {/* 高度轴立在左角，刻度标在左侧；0 就是底面，不另标。 */}
       <line x1={LEFT.x} y1={LEFT.y} x2={LEFT.x} y2={LEFT.y - HEIGHT} stroke="var(--muted-foreground)" strokeWidth={1.2} />
-      {[0.5, 1].map((v) => (
+      {[0.5, 1].map((v) => {
+        const emphasized = showPlane && v === PLANE_Z
+        return (
         <g key={v}>
           <line
             x1={LEFT.x - 4}
             y1={LEFT.y - v * HEIGHT}
             x2={LEFT.x}
             y2={LEFT.y - v * HEIGHT}
-            stroke={v === PLANE_Z ? 'var(--neg)' : 'var(--muted-foreground)'}
-            strokeWidth={v === PLANE_Z ? 1.5 : 1}
+            stroke={emphasized ? 'var(--neg)' : 'var(--muted-foreground)'}
+            strokeWidth={emphasized ? 1.5 : 1}
           />
           <text
             x={LEFT.x - 8}
             y={LEFT.y - v * HEIGHT + 4}
             textAnchor="end"
             fontSize={12}
-            fontWeight={v === PLANE_Z ? 600 : undefined}
-            fill={v === PLANE_Z ? 'var(--neg)' : 'var(--muted-foreground)'}
+            fontWeight={emphasized ? 600 : undefined}
+            fill={emphasized ? 'var(--neg)' : 'var(--muted-foreground)'}
           >
             {v}
           </text>
         </g>
-      ))}
+        )
+      })}
       <text x={LEFT.x} y={LEFT.y - HEIGHT - 12} textAnchor="middle" fontSize={12} fill="var(--fg)" fontFamily="var(--font-sans)">
         函数值
       </text>
-      {(() => {
+      {showPlane && (() => {
         const p = project(0.84, 0.16, PLANE_Z)
         return (
           <text x={p.x + 4} y={p.y - 4} fontSize={10.5} fill="var(--neg)" fontFamily="var(--font-sans)" paintOrder="stroke" stroke="var(--panel)" strokeWidth={2.5}>

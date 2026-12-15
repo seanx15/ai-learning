@@ -375,13 +375,8 @@
   stroke: none;
 }
 
-/* 正文最后一块不留大段空白：末尾只保留一小段呼吸空间，避免底部出现大片纯背景色。 */
-#lesson-content {
-  padding-bottom: 2rem;
-}
-#lesson-content > :last-child {
-  margin-bottom: 0;
-}
+/* 底部留白由页脚统一控制：最后一节不加 mb-24，页脚用 mt + 负下边距抵消正文列底部 padding；
+   这里不再给 #lesson-content 追加 padding-bottom，也不覆盖页脚的负 margin-bottom。 */
 
 /* function-plot 自己生成的坐标轴/刻度不跟随主题（刻度文字取 currentColor，暗色主题下是近黑的表面色）。
    统一让激活函数图的刻度与轴线用主题的次级文字色，浅色/深色都清晰。 */

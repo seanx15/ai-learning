@@ -88,6 +88,8 @@ export type AnyScene = Scene<any>
 
 export interface Lesson {
   id: string
+  /** 系列名（侧栏品牌第一行与品牌 tooltip 共用；以后 AI-02 等同系列讲次沿用）。 */
+  series: string
   title: string
   /** 整次分享的目标，放在第一节之前，不属于任何一节。 */
   intro?: {

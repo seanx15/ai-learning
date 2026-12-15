@@ -257,7 +257,7 @@ export const HiddenDemo = forwardRef<HiddenHandle, DemoProps>(function HiddenDem
           cardKey="input-space"
           title="输入空间"
           description="区域：当前输出 ≥ 0.5"
-          footer={<SpaceLegend plane={view3d} />}
+        footer={<SpaceLegend />}
         >
           <div className="relative min-h-0 flex-1">
             {view3d ? (

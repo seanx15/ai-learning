@@ -14,8 +14,8 @@
 - 图示、纯逻辑、单元测试（`*.test.mjs`）等，按需。
 
 共享层：`src/App.tsx`、`src/ui/*`、`src/engine/*`、`src/playback/*`、`src/charts/*`、`src/lessons/lesson01.tsx`、`src/scenes/lesson01/figures.tsx`、`src/index.css`、`vite.config.ts`、`scripts/check.mjs`；场景只在自己的目录里扩展，需要新的共享能力时优先放进共享层。
-共享层已支持：`Step.figures` 多图、`Step.outro`（演示下方收尾引语）、`Step.after`（演示之后的 React 内容，例如 MNIST 回放步骤下方的源码 Tabs + CodeBlock，渲染在演示之后、`outro` 之前）；以及无步骤章节——`Scene.steps` 可为空，`SceneSection` 把无步骤章节的 `<section>` 作为滚动侦测块（`data-scene`、`data-step="0"`，有步骤的章节不加，避免重复），`App.tsx`/页头在 `stepCount === 0` 时只显示「第 N / 7 节」与单个章节面包屑，`Timeline` 不渲染步数/展开箭头/步骤子项，`#chapter-summary` 可作为锚点与 hash 直接定位。全篇共 **7 节 13 步**（小结无步骤）。
-页面最底部（`ResizableContent` 内的最后一项、第 7 节小结之后）是 `data-page-footer` 英文署名「Designed by SeanX, implemented by DeepSeek-V4.1-Flash-1214」：纯文本、无链接，随正文滚动，不固定在视口；不参与滚动侦测（`[data-scene][data-step]` 只匹配章节块）。
+共享层已支持：`Lesson.series`（系列名，供侧栏品牌第一行、品牌链接 aria-label 与 tooltip 共用；`lesson01` 为「从神经元到大模型」，`Lesson.title` 仍是本讲标题「神经网络怎么学会认数字」）；`Step.figures` 多图、`Step.outro`（演示下方收尾引语）、`Step.after`（演示之后的 React 内容，例如 MNIST 回放步骤下方的源码 Tabs + CodeBlock，渲染在演示之后、`outro` 之前）；以及无步骤章节——`Scene.steps` 可为空，`SceneSection` 把无步骤章节的 `<section>` 作为滚动侦测块（`data-scene`、`data-step="0"`，有步骤的章节不加，避免重复），`App.tsx`/页头在 `stepCount === 0` 时只显示「第 N / 7 节」与单个章节面包屑，`Timeline` 不渲染步数/展开箭头/步骤子项，`#chapter-summary` 可作为锚点与 hash 直接定位。全篇共 **7 节 13 步**（小结无步骤）。
+页面最底部（`ResizableContent` 内的最后一项、第 7 节小结之后）是 `data-page-footer` 页脚：官方 `Separator`（`data-page-footer-separator`）+「Designed by SeanX & Implemented by」+ 官方 `Badge`（`variant="outline"`、`border-neg/40 bg-neg/10 text-neg`、`data-footer-model`；文字 `DeepSeek-V4.1-Flash-1214`）。无链接、随正文滚动、不固定在视口；不参与滚动侦测（`[data-scene][data-step]` 只匹配章节块）。最后一节不加 `mb-24`，页脚用 `mt-10 sm:mt-12` 与 `-mb-4 sm:-mb-8` 抵消正文列底部 padding（`#lesson-content` 不再追加 padding-bottom），使小结末段 → 页脚约 40–56px、页脚 → 滚动区底约 16–24px。
 
 `figures.tsx` 里已有的图示可以直接引用（只读）：`NeuronFigure`、`XorFigure`、`MarkIFigure`、`BackpropFigure`、`DigitsFigure`、`PartsFigure`。
 
@@ -24,7 +24,7 @@
 整页构建与回归在 `frontend/` 下执行（环境准备见根 `README.md`）：
 
 ```sh
-pnpm build           # 类型检查 + 构建单文件页面 dist/lesson-01.html
+pnpm build           # 类型检查 + 构建单文件页面 dist/AI-01.html（--mode lesson01 → AI-01.html；以后 lesson02 → AI-02.html）
 pnpm typecheck       # tsc --noEmit（覆盖 src 与 vite.config.ts）
 pnpm test:unit       # 单元测试
 pnpm check           # 整页浏览器回归（需本机 Chrome；截图写到 .shots/）
@@ -86,8 +86,8 @@ pnpm exec vite build --mode harness        # 产物：dist-harness/harness/<id>.
 `src/charts/ActivationPlot.ts` — function-plot 适配层（单实例；输入变化只更新点，尺寸/主题/范围变化才重建坐标轴）；`activationValue(kind, z)`。
 参考 `neuron/ActivationPanel.tsx`（常驻的激活函数卡片）和 `neuron/InputSpacePlot.tsx`（输入空间图）。
 
-`src/charts/Surface3D.tsx` — 输入空间的三维视图（`Surface3D`）和卡片右下角的视图开关（`ViewSwitch`）。属性：`kind`（`'step'` 时 `value` 返回加权和，画成底面、崖壁、平台；`'smooth'` 时 `value` 返回函数值，画成连续曲面）、`value`、`points`、`lo`、`hi`、`n`、`labels`（两条横轴的数学写法，默认 `a_{1}`、`a_{2}`）、`ariaLabel`（读屏说明；不传时用默认的 a₁、a₂，各场景按自己的轴记号传入）。样本点按**目标值**编码：点在高度 0/1 上（`target`），目标 1 实心、目标 0 空心，红圈表示当前输出与目标不符，前景色虚线圈表示当前样本；点叠在曲面上方绘制。三维视图统一叠加**函数值 = 0.5 的水平平面**与**曲面与它的交线**（`surfaceGeometry.boundarySegment`；step 在加权和 = 0 处、smooth 在函数值 = 0.5 处），交线就是二维分界线；平面画在曲面之后、样本点之前，aria-label 说明这一关系，根元素带 `data-surface-plane="0.5"` / `data-plane-height="0.5"` / `data-surface-boundary` / `data-boundary-endpoints` 钩子（SVG 视图另有 `data-plane-fill`、`data-boundary-line` 元素）；输入空间图例在 3D 时追加「函数值 = 0.5 平面」。第 4 节输入空间也默认二维，所有输入空间卡片默认都是 2D。
-浏览器有 WebGL 时用 three.js 渲染（`Surface3DCanvas.tsx`，可拖动旋转、Ctrl + 滚轮缩放、双击复位），否则回退到静态 SVG。几何在 `surfaceGeometry.ts`，两种渲染共用；平面与交线在两条路径里都绘制。
+`src/charts/Surface3D.tsx` — 输入空间的三维视图（`Surface3D`）和卡片右下角的视图开关（`ViewSwitch`）。属性：`kind`（`'step'` 时 `value` 返回加权和，画成底面、崖壁、平台；`'smooth'` 时 `value` 返回函数值，画成连续曲面）、`value`、`points`、`lo`、`hi`、`n`、`labels`（两条横轴的数学写法，默认 `a_{1}`、`a_{2}`）、`ariaLabel`（读屏说明；不传时用默认的 a₁、a₂，各场景按自己的轴记号传入）。样本点按**目标值**编码：点在高度 0/1 上（`target`），目标 1 实心、目标 0 空心，红圈表示当前输出与目标不符，前景色虚线圈表示当前样本；点叠在曲面上方绘制。**只有 `kind === 'smooth'`（第 4 节梯度下降的 sigmoid 输入空间）**叠加**函数值 = 0.5 的水平平面**与**曲面与它的交线**（`surfaceGeometry.boundarySegment`，只处理 smooth；交线就是二维分界线），平面画在曲面之后、样本点之前，aria-label 说明这一关系，根元素带 `data-surface-plane="0.5"` / `data-plane-height="0.5"` / `data-surface-boundary` / `data-boundary-endpoints` 钩子（SVG 视图另有 `data-plane-fill`、`data-boundary-line` 元素），z 轴 0.5 刻度与平面标签强调，3D 图例追加「函数值 = 0.5 平面」。**`kind === 'step'`（第 1/2/3 节）不画平面、不画交线、不画平面标签**，z=0.5 刻度不强调，aria 用基础文案，根元素不挂上述 `data-*` 钩子；图例不传 `plane`。第 4 节输入空间也默认二维，所有输入空间卡片默认都是 2D。
+浏览器有 WebGL 时用 three.js 渲染（`Surface3DCanvas.tsx`，可拖动旋转、Ctrl + 滚轮缩放、双击复位），否则回退到静态 SVG。几何在 `surfaceGeometry.ts`，两种渲染共用；0.5 平面/交线只在 smooth 的两条路径里绘制，step 在 WebGL 里隐藏平面对象、在 SVG 里不渲染，并清掉相关 `data-*`。
 
 ## 5. UI 组件
 
@@ -99,6 +99,7 @@ pnpm exec vite build --mode harness        # 产物：dist-harness/harness/<id>.
 `HoverCard` 是官方 Base UI PreviewCard（`HoverCard`/`HoverCardTrigger`/`HoverCardContent`，不需要 Provider）：触发元素用 `render={<button type="button" … />}` 组合，悬停与键盘聚焦都能打开；打开/关闭延迟在 `HoverCardTrigger` 上设 `delay`/`closeDelay`（默认 600/300ms，本页权重放大用 150/120ms）；`HoverCardContent` 渲染在 Portal，默认 `w-64 p-4`，本页用 `w-auto max-w-[calc(100vw-1rem)] p-3` 覆盖，画布用 `w-[490px] max-w-full` 在窄屏等比缩小。当前只有 MNIST 第一层权重图（`WeightZoom`）使用它。
 `Card`/`CardHeader`/`CardTitle`/`CardDescription`/`CardContent`/`CardFooter`；`Table`/`TableHeader`/`TableBody`/`TableRow`/`TableHead`/`TableCell`/`TableCaption`；
 `Slider` 直接传 `value/onValueChange/min/max/step`；`Tooltip` 需要 `TooltipProvider` 包住使用处。
+`Separator`（水平，`data-slot="separator"`）与 `Badge`（`variant="outline"`）用于页脚：`[data-page-footer-separator]` 撑满正文列宽；`Badge` 用主题蓝 token（`border-neg/40 bg-neg/10 text-neg`、`data-footer-model`）包住型号文字。页面标题 `index.html` 的 `<title>` 为系列名「从神经元到大模型」，`Lesson.series` 只供品牌/tooltip，`Lesson.title` 是本讲标题。
 配色约定：本项目的 `--color-muted` 是**次要文字色**（`text-muted`），而 shadcn 组件把 `bg-muted` 当浅底色用；所以 `src/components/ui/` 里的 `bg-muted` 已统一换成 `bg-soft`（本项目的次要底色），`text-muted-foreground` 映射到本项目的次要文字色。场景里不要再用 `bg-muted` 当底色，需要浅底用 `bg-soft` 或 `bg-panel`。
 
 ## 6. 视觉

@@ -154,13 +154,13 @@ export function Timeline({ lesson, active, theme, onTheme, onNavigate }: Props) 
         <SidebarMenu>
           <SidebarMenuItem>
             {/* 官方 sidebar-08 的 TeamSwitcher 位置：图标方块 + 两行标题，收起态只剩图标。 */}
-            <SidebarMenuButton size="lg" asChild tooltip="AI 发展入门" data-brand>
-            <a href="#intro-goal" onClick={(event) => { go(event, 'intro-goal') }} aria-label="AI 发展入门，回到导言">
+            <SidebarMenuButton size="lg" asChild tooltip={lesson.series} data-brand>
+            <a href="#intro-goal" onClick={(event) => { go(event, 'intro-goal') }} aria-label={`${lesson.series}，回到导言`}>
                 <div className="flex aspect-square size-8 shrink-0 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
                   <BookOpen className="size-4" aria-hidden />
                 </div>
                 <div className="grid flex-1 text-left text-sm leading-tight group-data-[collapsible=icon]:hidden">
-                  <span className="truncate font-medium">AI 发展入门</span>
+                  <span className="truncate font-medium">{lesson.series}</span>
                   <span className="truncate text-xs text-sidebar-foreground/60">{lesson.title}</span>
                 </div>
               </a>

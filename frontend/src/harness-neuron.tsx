@@ -12,6 +12,6 @@ initTheme()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App lesson={{ id: '01', title: '单场景预览', scenes: [neuronScene] }} />
+    <App lesson={{ id: '01', series: '从神经元到大模型', title: '单场景预览', scenes: [neuronScene] }} />
   </StrictMode>,
 )

@@ -119,7 +119,8 @@ export default defineConfig(({ mode }) => {
     }
   }
   const lesson = mode.startsWith('lesson') ? mode.slice('lesson'.length) : '01'
-  const page = `lesson-${lesson}.html`
+  // 系列产物命名：AI-NN.html（--mode lesson01 → AI-01.html，lesson02 → AI-02.html，依此类推）。
+  const page = `AI-${lesson}.html`
   return {
     // shadcn 组件用 @/ 指向 src。
     resolve: { alias: { '@': resolve(import.meta.dirname, 'src') } },
@@ -145,7 +146,7 @@ export default defineConfig(({ mode }) => {
   }
 })
 
-/** Vite 按入口文件名输出 HTML，这里改成 lesson-XX.html。 */
+/** Vite 按入口文件名输出 HTML，这里改成系列命名的 AI-NN.html（如 AI-01.html）。 */
 function renameHtml(name: string): Plugin {
   return {
     name: 'rename-html',

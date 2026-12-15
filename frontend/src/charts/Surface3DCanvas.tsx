@@ -91,7 +91,7 @@ class SurfaceScene {
   private readonly drops: THREE.LineSegments
   /** 底面的淡网格：连续曲面没有底面时给一个位置参照。 */
   private readonly ground: THREE.LineSegments
-  /** 函数值 = 0.5 的水平参考面：半透明 --neg 填充 + 边线/网格；交线是二维视图里的分界线。 */
+  /** 函数值 = 0.5 的水平参考面：只用于连续曲面（sigmoid）；阶跃曲面隐藏不画。 */
   private readonly planeFill: THREE.Mesh
   private readonly planeLines: THREE.LineSegments
   private readonly boundary: THREE.Mesh
@@ -127,7 +127,9 @@ class SurfaceScene {
     canvas.className = 'block h-full w-full touch-pan-y outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
     canvas.tabIndex = 0
     canvas.setAttribute('role', 'img')
-    canvas.setAttribute('aria-label', `${props.ariaLabel ?? '输入空间的三维视图：横轴 a₁、a₂，曲面高度为当前函数值，样本点的高度为目标值'}；图中含函数值 = 0.5 的平面，它与曲面的交线就是二维视图里的分界线；可拖动或用方向键旋转`)
+    const baseAria = props.ariaLabel ?? '输入空间的三维视图：横轴 a₁、a₂，曲面高度为当前函数值，样本点的高度为目标值'
+    const planeAria = props.kind === 'smooth' ? '；图中含函数值 = 0.5 的平面，它与曲面的交线就是二维视图里的分界线' : ''
+    canvas.setAttribute('aria-label', `${baseAria}${planeAria}；可拖动或用方向键旋转`)
     canvas.dataset.surface3d = ''
     host.prepend(canvas)
 
@@ -174,7 +176,7 @@ class SurfaceScene {
     gridGeometry.setAttribute('position', new THREE.Float32BufferAttribute(grid, 3))
     const gridMaterial = new THREE.LineBasicMaterial({ transparent: true, opacity: 0.45 })
     this.ground = new THREE.LineSegments(gridGeometry, gridMaterial)
-    // 函数值 = 0.5 平面：半透明填充 + 四条边线和 2×2 细网格；画在曲面之后、样本点之前。
+    // 函数值 = 0.5 平面：半透明填充 + 四条边线和 2×2 细网格；只用于 sigmoid（smooth），阶跃曲面不显示。
     const planeGeometry = new THREE.PlaneGeometry(1, 1)
     const planeMaterial = new THREE.MeshBasicMaterial({
       color: new THREE.Color(this.colors.neg),
@@ -275,15 +277,25 @@ class SurfaceScene {
     this.surface.geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3))
     this.wire.geometry.setAttribute('position', new THREE.BufferAttribute(meshToWorld(data.lines), 3))
 
-    // 0.5 平面与曲面的交线：step 在加权和 = 0 处，smooth 在函数值 = 0.5 处；随权重/范围更新。
-    const boundary = boundarySegment(props.value, props.kind, lo, hi)
+    // 只有 sigmoid（smooth）画 0.5 平面与交线；step 面不画平面/交线，并清掉相关 data-* 钩子。
+    const showPlane = props.kind === 'smooth'
+    this.planeFill.visible = showPlane
+    this.planeLines.visible = showPlane
+    const boundary = showPlane ? boundarySegment(props.value, lo, hi) : null
     const canvas = this.renderer.domElement
     canvas.dataset.surfaceRenderer = 'canvas'
-    canvas.dataset.surfacePlane = String(PLANE_Z)
-    canvas.dataset.planeHeight = String(PLANE_Z)
-    canvas.dataset.surfaceBoundary = boundary ? 'true' : 'false'
-    canvas.dataset.boundaryEndpoints = boundaryEndpointsAttr(boundary)
-    if (boundary) {
+    if (showPlane) {
+      canvas.dataset.surfacePlane = String(PLANE_Z)
+      canvas.dataset.planeHeight = String(PLANE_Z)
+      canvas.dataset.surfaceBoundary = boundary ? 'true' : 'false'
+      canvas.dataset.boundaryEndpoints = boundaryEndpointsAttr(boundary)
+    } else {
+      delete canvas.dataset.surfacePlane
+      delete canvas.dataset.planeHeight
+      delete canvas.dataset.surfaceBoundary
+      delete canvas.dataset.boundaryEndpoints
+    }
+    if (showPlane && boundary) {
       const [a, b] = boundary.map(([a1, a2]) => world([(a1 - lo) / (hi - lo), (a2 - lo) / (hi - lo), PLANE_Z]))
       const direction = b.clone().sub(a)
       const length = direction.length()
@@ -345,11 +357,12 @@ class SurfaceScene {
       add([u, -0.1, 0], num(t), 'text-[11px] text-muted-foreground')
       add([-0.1, u, 0], num(t), 'text-[11px] text-muted-foreground')
     }
+    const showPlane = this.props.kind === 'smooth'
     for (const z of [0.5, 1]) {
       segment([-tick, 1, z], [0, 1, z])
-      add([-0.1, 1, z], String(z), z === PLANE_Z ? 'text-[11px] font-semibold text-neg' : 'text-[11px] text-muted-foreground')
+      add([-0.1, 1, z], String(z), showPlane && z === PLANE_Z ? 'text-[11px] font-semibold text-neg' : 'text-[11px] text-muted-foreground')
     }
-    add([0.84, 0.16, PLANE_Z], '函数值 = 0.5', 'text-[10px] text-neg')
+    if (showPlane) add([0.84, 0.16, PLANE_Z], '函数值 = 0.5', 'text-[10px] text-neg')
     this.axes.geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3))
     for (const label of this.labels) label.el.remove()
     this.labels.length = 0

@@ -105,19 +105,17 @@ export interface SurfaceProps {
 export type BoundaryEndpoints = [[number, number], [number, number]]
 
 /**
- * 函数值 = 0.5 的平面与曲面的交线，也是二维视图里的分界线：
- * step 曲面在加权和 = 0 处从 0 跳到 1，smooth 曲面在函数值 = 0.5 处穿过平面。
- * 在输入平面 [lo, hi]² 的四条边上找 f = 0（f = value - 阈值）的根，返回线段两端点（输入坐标）。
+ * 函数值 = 0.5 的平面与 sigmoid（smooth）曲面的交线，也是二维视图里的分界线。
+ * 只有连续曲面叠 0.5 平面；阶跃曲面（step）的三维视图不画平面/交线，不调用这里。
+ * 在输入平面 [lo, hi]² 的四条边上找 f = 0（f = value - 0.5）的根，返回线段两端点（输入坐标）。
  * 边界在取值范围内不存在（整条线在域外或只在角点相切）时返回 null。
  */
 export function boundarySegment(
   value: (a1: number, a2: number) => number,
-  kind: SurfaceProps['kind'],
   lo: number,
   hi: number,
 ): BoundaryEndpoints | null {
-  const threshold = kind === 'step' ? 0 : PLANE_Z
-  const f = (a1: number, a2: number) => value(a1, a2) - threshold
+  const f = (a1: number, a2: number) => value(a1, a2) - PLANE_Z
   const eps = 1e-9
   const points: [number, number][] = []
   const add = (p: [number, number]) => {

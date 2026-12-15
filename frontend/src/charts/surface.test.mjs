@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { DEPTH, HALF_W, HEIGHT, ORIGIN, PLANE_Z, VIEW, Z_SCALE, boundaryEndpointsAttr, boundarySegment, meshData, meshToWorld, project, smoothPatches, stepPatches } from './surfaceGeometry.ts'
+import { DEPTH, HALF_W, HEIGHT, ORIGIN, VIEW, Z_SCALE, boundaryEndpointsAttr, boundarySegment, meshData, meshToWorld, project, smoothPatches, stepPatches } from './surfaceGeometry.ts'
 
 const step = (z) => (z > 0 ? 1 : 0)
 const svgPoints = (patch) => patch.verts.map(([u, v, z]) => project(u, v, z))
@@ -125,31 +125,19 @@ test('step walls carry no mesh lines: the cliff face would otherwise be a field 
   assert.ok(full.triangles.length > flat.triangles.length, '崖壁仍然有三角形')
 })
 
-test('the 0.5 plane cuts a step surface along its zero line, clipped to the input square', () => {
-  // 加权和 a₁ + a₂ − 1 在 [-0.5, 1.5]² 上的零线是 (1.5, -0.5) 到 (-0.5, 1.5) 的对角线，也是二维视图里的分界线。
-  const segment = boundarySegment((a1, a2) => a1 + a2 - 1, 'step', -0.5, 1.5)
-  assert.ok(segment, '有交线')
-  const [a, b] = segment
-  assert.ok(Math.abs(a[0] + a[1] - 1) < 1e-6 && Math.abs(b[0] + b[1] - 1) < 1e-6, '两端点都在 a₁ + a₂ = 1 上')
-  const sorted = [a, b].sort((p, q) => p[0] - q[0])
-  assert.ok(Math.abs(sorted[0][0] + 0.5) < 1e-6 && Math.abs(sorted[0][1] - 1.5) < 1e-6)
-  assert.ok(Math.abs(sorted[1][0] - 1.5) < 1e-6 && Math.abs(sorted[1][1] + 0.5) < 1e-6)
-  assert.equal(PLANE_Z, 0.5)
-})
-
 test('the 0.5 plane cuts a smooth sigmoid surface at g(in) = 0.5, and moves with the weights', () => {
   const sigmoid = (z) => 1 / (1 + Math.exp(-z))
-  const segment = boundarySegment((a1, a2) => sigmoid(a1 + 0.5 * a2), 'smooth', -1, 2)
+  const segment = boundarySegment((a1, a2) => sigmoid(a1 + 0.5 * a2), -1, 2)
   assert.ok(segment, '有交线')
   for (const [a1, a2] of segment) {
     assert.ok(Math.abs(sigmoid(a1 + 0.5 * a2) - 0.5) < 1e-6, `交线上的点 (${a1}, ${a2}) 函数值为 0.5`)
     assert.ok(a1 >= -1 - 1e-6 && a1 <= 2 + 1e-6 && a2 >= -1 - 1e-6 && a2 <= 2 + 1e-6, '端点在取值范围内')
   }
-  const moved = boundarySegment((a1, a2) => sigmoid(2 * a1 - a2 + 0.3), 'smooth', -1, 2)
+  const moved = boundarySegment((a1, a2) => sigmoid(2 * a1 - a2 + 0.3), -1, 2)
   assert.ok(moved && boundaryEndpointsAttr(moved) !== boundaryEndpointsAttr(segment), '权重改变后交线位置/方向跟着变')
 })
 
 test('a boundary outside the input square has no segment', () => {
-  assert.equal(boundarySegment((a1, a2) => a1 + a2 + 10, 'step', -0.5, 1.5), null)
+  assert.equal(boundarySegment((a1, a2) => a1 + a2 + 10, -0.5, 1.5), null)
   assert.equal(boundaryEndpointsAttr(null), '')
 })

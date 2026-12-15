@@ -24,7 +24,7 @@ const { DEFAULT_SAMPLE: BP_DEFAULT_SAMPLE, INITIAL: BP_INITIAL, LINES: BP_LINES,
 bpHooks.deregister()
 
 const root = path.resolve(import.meta.dirname, '..')
-const html = path.resolve(root, process.argv[2] ?? 'dist/lesson-01.html')
+const html = path.resolve(root, process.argv[2] ?? 'dist/AI-01.html')
 const url = pathToFileURL(html).href
 const out = path.join(root, '.shots')
 mkdirSync(out, { recursive: true })
@@ -317,7 +317,7 @@ const MAIN_CANVAS_STEPS = ['step-neuron-andor', 'step-perceptron-rule', 'step-pe
 try {
   await page.goto(url)
   await page.waitForFunction((n) => document.querySelectorAll('[data-step]').length === n, BLOCKS)
-  check('default-dark', await page.evaluate(() => document.documentElement.classList.contains('dark')))
+  check('default-dark', await page.evaluate(() => document.documentElement.classList.contains('dark') && document.title === '从神经元到大模型'))
   check('stable-step-anchors', await page.evaluate((ids) => ids.every((id) => document.getElementById(id)?.matches('article[tabindex="-1"]')), STEPS), STEPS)
   // 画布数量按设计核对：每个演示至多一个神经元画布；梯度下降一节的输入空间卡片还带一张三维视图画布。
   const canvases = await page.evaluate((ids) => ids.map((id) => document.getElementById(id)?.querySelectorAll('canvas').length ?? -1), STEPS)
@@ -627,7 +627,7 @@ try {
   check('sidebar-header-brand', expandedSidebar.brand?.tag === 'A' && expandedSidebar.brand?.size === 'lg'
     && expandedSidebar.brand?.href === '#intro-goal' && expandedSidebar.brand?.lines === 2 && expandedSidebar.brand?.iconTile
     && expandedSidebar.brand?.nativeTitle === null && expandedSidebar.brand?.tooltipTrigger
-    && expandedSidebar.headerText.includes('AI 发展入门') && expandedSidebar.headerText.includes('神经网络怎么学会认数字'), expandedSidebar.brand)
+    && expandedSidebar.headerText.includes('从神经元到大模型') && expandedSidebar.headerText.includes('神经网络怎么学会认数字'), expandedSidebar.brand)
   check('sidebar-lists-chapters', expandedSidebar.mainChapterLinks === CHAPTERS && expandedSidebar.mainStepLinks === TOTAL, expandedSidebar)
   // 每章行首是数字方块：1–7 与章节顺序一致、方块可见且为 20×20，行内不再有 lucide 图标；旁边仍是章节标题。
   check('expanded-chapter-icons', expandedSidebar.numberTexts.join() === CHAPTER_NUMBERS.join()
@@ -752,7 +752,7 @@ try {
     rows: collapsedSidebar.rowTexts,
     numbers: collapsedSidebar.numberTexts,
   })
-  check('collapsed-header-icon-only', collapsedSidebar.brand?.lines === 2 && !collapsedSidebar.headerText.includes('AI 发展入门'), collapsedSidebar.headerText)
+  check('collapsed-header-icon-only', collapsedSidebar.brand?.lines === 2 && !collapsedSidebar.headerText.includes('从神经元到大模型'), collapsedSidebar.headerText)
   check('collapsed-footer-icon-only', !collapsedSidebar.footerText.includes('主题') && !collapsedSidebar.footerText.includes('深色'), collapsedSidebar.footerText)
   check('collapsed-hides-text', !collapsedSidebar.text.includes('一个神经元')
     && !collapsedSidebar.text.includes('第一个神经元模型'), collapsedSidebar.text)
@@ -805,15 +805,15 @@ try {
     && Math.abs(summaryTip?.dy ?? 99) <= 2
     && currentTip?.trigger === 'A' && otherTip?.trigger === 'A' && summaryTip?.trigger === 'A',
     { current: currentTip, other: otherTip, summary: summaryTip })
-  // 主题按钮与品牌条的 Tooltip：「主题」/「AI 发展入门」，同样在收起态右侧显示。
+  // 主题按钮与品牌条的 Tooltip：「主题」/「从神经元到大模型」，同样在收起态右侧显示。
   await page.locator('[data-theme-toggle]').hover()
   await waitTooltip('主题')
   const themeTip = await tooltipBox('[data-theme-toggle]', '主题')
   await page.locator('[data-brand]').hover()
-  await waitTooltip('AI 发展入门')
-  const brandTip = await tooltipBox('[data-brand]', 'AI 发展入门')
+  await waitTooltip('从神经元到大模型')
+  const brandTip = await tooltipBox('[data-brand]', '从神经元到大模型')
   check('sidebar-tooltip-supports', themeTip?.text === '主题' && themeTip?.side === 'right' && themeTip?.trigger === 'BUTTON'
-    && brandTip?.text === 'AI 发展入门' && brandTip?.side === 'right' && brandTip?.trigger === 'A', { theme: themeTip, brand: brandTip })
+    && brandTip?.text === '从神经元到大模型' && brandTip?.side === 'right' && brandTip?.trigger === 'A', { theme: themeTip, brand: brandTip })
   // 官方 hidden 条件：悬停中切到展开态，浮层不能残留可见；切回收起态后离开触发元素即关闭。
   await page.locator('[data-scene-chip="1"]').hover()
   await waitTooltip('第 2 节 · 感知机：从会算到会学')
@@ -2568,8 +2568,9 @@ check('descent-cards-maximize-ready', descentBefore.cards.map((c) => c.key).join
 
   // ---------- 输入空间卡片的三维视图 ----------
   // 平面视图是默认；右下角的「三维」开关切到以函数值为高度的曲面，再点一次切回。
-  // 第 4 节输入空间也已改为默认二维（与第 1/2/3 节一致）；三维视图里叠加函数值 = 0.5 的水平平面，
-  // 它与曲面的交线就是二维视图里的分界线。桌面最大化画布测试前先切到三维。
+  // 第 4 节输入空间也已改为默认二维（与第 1/2/3 节一致）；只有第 4 节的 sigmoid 三维视图叠加
+  // 函数值 = 0.5 的水平平面（交线对应二维分界线）；第 1/2/3 节是阶跃曲面，三维里不画平面/交线。
+  // 桌面最大化画布测试前先切到三维。
   // 浏览器有 WebGL 时用 three.js 渲染（canvas[data-surface3d]），否则回退到静态的 SVG 视图。
   const view3d = id => page.locator(`#${id} canvas[data-surface3d], #${id} svg[aria-label^="输入空间的三维视图"]`)
   const view2d = id => page.locator(`#${id} svg[aria-label^="输入空间与"]`)
@@ -2624,22 +2625,31 @@ check('descent-cards-maximize-ready', descentBefore.cards.map((c) => c.key).join
     const el = document.querySelector(sel)
     return !!el && (el.tagName === 'CANVAS' ? el.width > 0 && el.height > 0 : el.querySelectorAll('polygon').length >= 576)
   }, surfaceSelector(id), { timeout: 6000 })
-  /** 0.5 平面与交线的稳定钩子：SVG 读元素，WebGL 读 canvas 上的 data-*；图例读输入空间卡片的 footer。 */
+  /** 三维视图的稳定钩子：SVG 读元素，WebGL 读 canvas 上的 data-*；图例读输入空间卡片的 footer。 */
   const surfaceOverlay = (id) => view3d(id).evaluate((el) => {
     const canvas = el.tagName === 'CANVAS'
     const footer = el.closest('[data-demo-card="input-space"]')?.querySelector('[data-slot="card-footer"]')
+    const endpointsRaw = el.getAttribute('data-boundary-endpoints') ?? ''
+    const z05 = canvas
+      ? [...el.parentElement.querySelectorAll('span')].find((s) => s.textContent.trim() === '0.5')
+      : [...el.querySelectorAll('text')].find((s) => s.textContent.trim() === '0.5')
     return {
       kind: canvas ? 'canvas' : 'svg',
       renderer: el.getAttribute('data-surface-renderer'),
       plane: el.getAttribute('data-surface-plane'),
       height: el.getAttribute('data-plane-height'),
       boundary: el.getAttribute('data-surface-boundary'),
-      endpoints: (el.getAttribute('data-boundary-endpoints') ?? '').split(',').map(Number),
+      endpoints: endpointsRaw ? endpointsRaw.split(',').map(Number) : [],
       aria: el.getAttribute('aria-label') ?? '',
       legend: footer?.innerText.replace(/\s+/g, ' ').trim() ?? '',
       swatches: [...(footer?.querySelectorAll('[data-legend-swatch]') ?? [])].map((s) => s.getAttribute('data-legend-swatch')),
       planeFill: canvas ? 0 : el.querySelectorAll('[data-plane-fill]').length,
       boundaryLines: canvas ? 0 : el.querySelectorAll('[data-boundary-line]').length,
+      // z 轴的 0.5 刻度：只有 sigmoid 视图强调（Canvas 用 text-neg/font-semibold，SVG 用 fill=var(--neg)）。
+      z05: z05 ? {
+        found: true,
+        accent: canvas ? z05.className.includes('text-neg') : (z05.getAttribute('fill') ?? '').includes('neg'),
+      } : { found: false, accent: false },
     }
   })
   const planeOk = (info) => info.renderer === (info.kind === 'canvas' ? 'canvas' : 'svg')
@@ -2647,34 +2657,17 @@ check('descent-cards-maximize-ready', descentBefore.cards.map((c) => c.key).join
     && info.endpoints.length === 4 && info.endpoints.every(Number.isFinite)
     && info.aria.includes('函数值 = 0.5') && info.aria.includes('分界线')
     && info.legend.includes('函数值 = 0.5 平面') && info.swatches.includes('plane')
+    && info.z05.found && info.z05.accent
     && (info.kind === 'canvas' || (info.planeFill >= 1 && info.boundaryLines >= 1))
+  // 阶跃曲面（第 1/2/3 节）的三维视图：无平面、无交线、无平面标签/图例/aria 说明，也不挂 data-* 钩子。
+  const noPlaneOk = (info) => info.renderer === (info.kind === 'canvas' ? 'canvas' : 'svg')
+    && info.plane === null && info.height === null && info.boundary === null
+    && info.endpoints.length === 0
+    && !info.aria.includes('0.5') && !info.aria.includes('分界线')
+    && !info.legend.includes('函数值 = 0.5 平面') && !info.swatches.includes('plane')
+    && info.z05.found && !info.z05.accent
+    && info.planeFill === 0 && info.boundaryLines === 0
   const legendHasPlane = async (id) => (await page.locator(`#${id} [data-demo-card="input-space"] [data-slot="card-footer"]`).innerText()).includes('函数值 = 0.5 平面')
-  // 交线端点读数；预设切换/播放训练时权重有过渡动画，不能只在切换后立刻取值。
-  const endpointsOf = (id) => page.evaluate((sel) => document.querySelector(sel)?.getAttribute('data-boundary-endpoints') ?? null, surfaceSelector(id))
-  const waitEndpoints = async (id, expected, timeout = 8000) => {
-    const started = Date.now()
-    while (Date.now() - started < timeout) {
-      if (await endpointsOf(id) === expected) return true
-      await page.waitForTimeout(200)
-    }
-    return false
-  }
-  // data-boundary-endpoints 属性是三位小数的字符串；比较时统一成同一格式。
-  const endpointsKey = (eps) => eps.map((n) => n.toFixed(3)).join(',')
-  // 等交线端点稳定（连续 quiet 毫秒不变）：预设切换的旋钮动画、XOR 播放训练的中间态都不会误取。
-  const waitStableEndpoints = async (id, timeout = 14000, quiet = 1200) => {
-    const started = Date.now()
-    let last = null
-    let since = Date.now()
-    while (Date.now() - started < timeout) {
-      const cur = await endpointsOf(id)
-      const now = Date.now()
-      if (cur && cur !== last) { last = cur; since = now }
-      else if (last && now - since >= quiet) return last
-      await page.waitForTimeout(200)
-    }
-    return last
-  }
   const dSwitch = switch3d('step-descent-lms')
   const dInfo = await surfaceInfo('step-descent-lms')
   // 梯度下降切到 3D 后：四个样本的目标是逻辑与 0001 → 点的高度必须是 0/0/0/1，与当前 sigmoid 曲面无关。
@@ -2742,7 +2735,7 @@ check('descent-cards-maximize-ready', descentBefore.cards.map((c) => c.key).join
     && descent2d.mismatch === 0 && descent2d.current === 0, descent2d)
   await dSwitch.click()
   await wait3d('step-descent-lms')
-  // 第 4 节 3D：0.5 平面/交线存在；重置回初始权重后交线端点改变（此前已训练到收敛）。
+  // 第 4 节 3D（sigmoid）：0.5 平面/交线存在；重置回初始权重后交线端点改变（此前已训练到收敛）。
   const dPlaneBefore = await surfaceOverlay('step-descent-lms')
   await dLms.getByRole('button', { name: '重置', exact: true }).click()
   await page.waitForFunction((prev) => {
@@ -2756,62 +2749,34 @@ check('descent-cards-maximize-ready', descentBefore.cards.map((c) => c.key).join
     { before: dPlaneBefore, after: dPlaneAfter })
   for (const id of ['step-neuron-andor', 'step-perceptron-rule', 'step-hidden-repr']) {
     await jump(id)
+    // 三维点按演示目标编码：先把预设回到期望（神经元/感知机「与」0001，隐藏表示「异或」0110）。
+    const targetPreset = { 'step-neuron-andor': 'AND', 'step-perceptron-rule': 'AND', 'step-hidden-repr': 'xor' }[id]
+    const presetButton = page.locator(`#${id} button[data-preset="${targetPreset}"]`)
+    if (await presetButton.count()) {
+      await presetButton.click()
+      await page.waitForFunction((sel) => document.querySelector(sel)?.getAttribute('aria-pressed') === 'true', `#${id} button[data-preset="${targetPreset}"]`)
+    }
     const toggle = switch3d(id)
     const before = await toggle.getAttribute('aria-pressed')
     const beforeVariant = await toggle.getAttribute('data-variant')
     await toggle.click()
     await wait3d(id)
     const info = await surfaceInfo(id)
+    const plane = await surfaceOverlay(id)
     check(`surface-3d-${id}`, before === 'false' && beforeVariant === 'outline' && await toggle.getAttribute('aria-pressed') === 'true'
       && await toggle.getAttribute('data-variant') === 'default'
-      && info.ready && info.labels.includes('函数值') && info.labels.length >= 8, { before, beforeVariant, ...info })
-    // 第 1、2 节的预设/旋钮可能被前面的检查动过：先回默认「与」，等交线稳定到初始分界线再记起点。
-    // 初始「与」权重在输入正方形 [-0.5, 1.5]² 上的分界线端点（与 surfaceGeometry 的边界求交一致）。
-    const AND_ENDPOINTS = { 'step-neuron-andor': '1.500,0.000,0.000,1.500', 'step-perceptron-rule': '1.500,0.000,-0.500,1.000' }
-    let plane = null
-    let moved = null
-    let restored = true
-    if (id in AND_ENDPOINTS) {
-      await page.locator(`#${id} button[data-preset="AND"]`).click()
-      await page.waitForFunction((sel) => document.querySelector(sel)?.getAttribute('aria-pressed') === 'true', `#${id} button[data-preset="AND"]`)
-      await waitEndpoints(id, AND_ENDPOINTS[id])
-    }
-    // 0.5 平面 + 交线（二维分界线的三维对应）；交线端点跟着权重移动，再回到默认「与」。
-    plane = await surfaceOverlay(id)
-    if (id === 'step-neuron-andor') {
-      // 第 1 节：「与」「或」的预设权重不同，切到「或」交线移动；切回「与」复原（等旋钮动画停稳再取数）。
-      await page.locator(`#${id} button[data-preset="OR"]`).click()
-      await page.waitForFunction((sel) => document.querySelector(sel)?.getAttribute('aria-pressed') === 'true', `#${id} button[data-preset="OR"]`)
-      const orEp = await waitStableEndpoints(id, 8000, 1200)
-      moved = await surfaceOverlay(id)
-      await page.locator(`#${id} button[data-preset="AND"]`).click()
-      await page.waitForFunction((sel) => document.querySelector(sel)?.getAttribute('aria-pressed') === 'true', `#${id} button[data-preset="AND"]`)
-      const backEp = await waitStableEndpoints(id, 8000, 1200)
-      restored = orEp !== null && backEp === endpointsKey(plane.endpoints)
-    } else if (id === 'step-perceptron-rule') {
-      // 第 2 节：「与」「异或」共用同一组初始权重，载入异或后要播放训练几步交线才动；
-      // 取一个确实不同于起点的中间态作为「动过」的证据，再重置并切回「与」复原。
-      await page.locator(`#${id} button[data-preset="XOR"]`).click()
-      await page.waitForFunction((sel) => document.querySelector(sel)?.getAttribute('aria-pressed') === 'true', `#${id} button[data-preset="XOR"]`)
-      await page.locator(`#${id} button[aria-label="播放前向计算动画"]`).click()
-      const startKey = plane.endpoints.join(',')
-      const playStarted = Date.now()
-      while (Date.now() - playStarted < 20000) {
-        await page.waitForTimeout(200)
-        const candidate = await surfaceOverlay(id)
-        if (candidate.endpoints.join(',') !== startKey) { moved = candidate; break }
-      }
-      await page.locator(`#${id} button`, { hasText: '重置' }).click()
-      await waitStableEndpoints(id, 5000, 900)
-      await page.locator(`#${id} button[data-preset="AND"]`).click()
-      await page.waitForFunction((sel) => document.querySelector(sel)?.getAttribute('aria-pressed') === 'true', `#${id} button[data-preset="AND"]`)
-      const backEp = await waitStableEndpoints(id, 8000, 1000)
-      restored = backEp === endpointsKey(plane.endpoints)
-    }
-    check(`surface-3d-plane-${id}`, planeOk(plane)
-      && (!moved || (moved.endpoints.join() !== plane.endpoints.join() && planeOk(moved) && restored)), { plane, moved, restored })
+      && info.ready && info.labels.includes('函数值') && info.labels.length >= 8
+      && !info.labels.includes('函数值 = 0.5') && noPlaneOk(plane),
+      { before, beforeVariant, ...info, plane })
     // 三维点高度 = 目标值：神经元/感知机（AND）是 0001，隐藏表示（异或）是 0110。
     const expected3d = { 'step-neuron-andor': [0, 0, 0, 1], 'step-perceptron-rule': [0, 0, 0, 1], 'step-hidden-repr': [0, 1, 1, 0] }[id]
+    // 等三维点的目标值同步到预设（Canvas 读 markerTargets，SVG 读圆点的 data-target）。
+    await page.waitForFunction(([sel, want]) => {
+      const el = document.querySelector(sel)
+      if (!el) return false
+      if (el.tagName === 'CANVAS') return el.dataset.markerTargets === want
+      return [...el.querySelectorAll('g[data-point-index] circle[data-marker-point]')].map((c) => c.getAttribute('data-target')).join(',') === want
+    }, [surfaceSelector(id), expected3d.join(',')], { timeout: 6000 })
     check(`surface-3d-targets-${id}`, await targets3dOk(id, expected3d, -0.5, 1.5), await markers3d(id))
     await toggle.click()
     await page.waitForFunction(([sel, two]) => {
@@ -4022,14 +3987,27 @@ check('descent-cards-maximize-ready', descentBefore.cards.map((c) => c.key).join
     && summaryBottom.chapter === '小结' && summaryBottom.step === '小结' && summaryBottom.current === 'page'
     && summaryBottom.separators === 0 && summaryBottom.activeStepLinks === 0 && summaryBottom.legacy === 0
     && summaryBottom.sectionScene === '6' && summaryBottom.sectionStep === '0' && summaryBottom.stepsInside === 0, summaryBottom)
-  // 页脚：所有滚动内容的最底部一行英文署名，跟在第 7 节小结之后；纯文本无链接，随正文滚动、不固定在视口。
-  const footerAtBottom = await page.evaluate(() => {
+  // 页脚：官方 Separator + 英文署名 + 主题蓝 Badge；无外链、随正文滚动、不固定。
+  // 间距：小结末段 → 页脚 40–56px；页脚 → 滚动区底 16–24px（1440 与 390 都核对）。
+  const footerState = () => page.evaluate(() => {
     const el = document.querySelector('[data-page-footer]')
     const scroller = document.querySelector('[data-main-scroll] [data-slot="scroll-area-viewport"]')
     const summary = document.querySelector('#chapter-summary')
     const sr = scroller?.getBoundingClientRect()
     const r = el?.getBoundingClientRect()
+    const summaryRect = summary?.getBoundingClientRect()
     const cs = el ? getComputedStyle(el) : null
+    const sep = el?.querySelector('[data-slot="separator"]')
+    const sepRect = sep?.getBoundingClientRect()
+    const badge = el?.querySelector('[data-slot="badge"]')
+    const badgeRect = badge?.getBoundingClientRect()
+    const badgeStyle = badge ? getComputedStyle(badge) : null
+    // 用探针解析当前主题的 --neg，与 Badge 的实际文字色比较；背景/边框由 token 类控制。
+    const probe = document.createElement('span')
+    probe.style.cssText = 'position:absolute;visibility:hidden;color:var(--neg)'
+    document.body.appendChild(probe)
+    const negColor = getComputedStyle(probe).color
+    probe.remove()
     return {
       exists: !!el,
       text: el?.textContent.replace(/\s+/g, ' ').trim() ?? null,
@@ -4037,20 +4015,55 @@ check('descent-cards-maximize-ready', descentBefore.cards.map((c) => c.key).join
       afterSummary: !!el && !!summary && (summary.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
       lastInColumn: el?.parentElement?.lastElementChild === el,
       position: cs?.position ?? null,
+      borderTopWidth: cs ? parseFloat(cs.borderTopWidth) : -1,
       links: el?.querySelectorAll('a[href]').length ?? -1,
       visible: !!r && !!sr && r.height > 0 && r.top >= sr.top - 1 && r.bottom <= sr.bottom + 1,
       insideViewportX: !!r && r.left >= -1 && r.right <= innerWidth + 1,
+      overflowX: el ? el.scrollWidth > el.clientWidth + 1 : true,
+      docOverflow: document.documentElement.scrollWidth > innerWidth + 1,
+      gapAbove: r && summaryRect ? Math.round(r.top - summaryRect.bottom) : null,
+      gapBelow: r && sr ? Math.round(sr.bottom - r.bottom) : null,
       scrollTop: Math.round(scroller?.scrollTop ?? -1),
       maxScroll: Math.round((scroller?.scrollHeight ?? 0) - (scroller?.clientHeight ?? 0)),
-      footerBottom: r ? Math.round(r.bottom) : null,
-      scrollerBottom: sr ? Math.round(sr.bottom) : null,
+      footerWidth: r ? Math.round(r.width) : null,
+      separator: sep ? {
+        count: el.querySelectorAll('[data-slot="separator"]').length,
+        hook: sep.hasAttribute('data-page-footer-separator'),
+        orientation: sep.getAttribute('data-orientation') ?? sep.getAttribute('aria-orientation') ?? '',
+        width: Math.round(sepRect.width),
+        height: Math.round(sepRect.height),
+        withinFooter: !!sepRect && !!r && sepRect.left >= r.left - 1 && sepRect.right <= r.right + 1 && sepRect.top >= r.top - 1,
+        visible: !!sepRect && sepRect.width > 0 && sepRect.height > 0,
+      } : null,
+      badgeCount: el?.querySelectorAll('[data-slot="badge"]').length ?? -1,
+      badge: badge ? {
+        slot: badge.getAttribute('data-slot'),
+        modelHook: badge.hasAttribute('data-footer-model'),
+        text: badge.textContent.replace(/\s+/g, ' ').trim(),
+        color: badgeStyle?.color ?? null,
+        negColor,
+        backgroundColor: badgeStyle?.backgroundColor ?? null,
+        borderTopWidth: badgeStyle ? parseFloat(badgeStyle.borderTopWidth) : -1,
+        borderTopColor: badgeStyle?.borderTopColor ?? null,
+        classes: badge.getAttribute('class') ?? '',
+        visible: !!badgeRect && badgeRect.width > 0 && badgeRect.height > 0 && !!r && badgeRect.left >= r.left - 1 && badgeRect.right <= r.right + 1,
+      } : null,
     }
   })
-  check('page-footer', footerAtBottom.exists && footerAtBottom.text === 'Designed by SeanX, implemented by DeepSeek-V4.1-Flash-1214'
-    && footerAtBottom.inScroller && footerAtBottom.afterSummary && footerAtBottom.lastInColumn
-    && footerAtBottom.position !== 'fixed' && footerAtBottom.position !== 'sticky' && footerAtBottom.links === 0
-    && footerAtBottom.visible && footerAtBottom.insideViewportX
-    && footerAtBottom.scrollTop >= footerAtBottom.maxScroll - 2, footerAtBottom)
+  const footerOk = (m) => m.exists && m.text === 'Designed by SeanX & Implemented by DeepSeek-V4.1-Flash-1214'
+    && m.inScroller && m.afterSummary && m.lastInColumn && m.position !== 'fixed' && m.position !== 'sticky'
+    && m.borderTopWidth === 0 && m.links === 0 && m.visible && m.insideViewportX && !m.overflowX && !m.docOverflow
+    && m.separator && m.separator.count === 1 && m.separator.hook && m.separator.orientation === 'horizontal'
+    && m.separator.visible && m.separator.withinFooter && m.separator.width >= 100
+    && m.footerWidth !== null && Math.abs(m.separator.width - m.footerWidth) <= 2
+    && m.badgeCount === 1 && m.badge && m.badge.slot === 'badge' && m.badge.modelHook
+    && m.badge.text === 'DeepSeek-V4.1-Flash-1214' && m.badge.visible
+    && m.badge.color === m.badge.negColor
+    && ['border-neg/40', 'bg-neg/10', 'text-neg'].every((c) => m.badge.classes.includes(c))
+    && m.badge.borderTopWidth > 0 && m.badge.backgroundColor !== 'rgba(0, 0, 0, 0)'
+    && m.gapAbove >= 40 && m.gapAbove <= 56 && m.gapBelow >= 16 && m.gapBelow <= 24
+  const footerAtBottom = await footerState()
+  check('page-footer', footerOk(footerAtBottom) && footerAtBottom.scrollTop >= footerAtBottom.maxScroll - 2, footerAtBottom)
   // 不是固定在视口：滚到顶部时页脚在视口之外；再滚回底部，供后面的小结导航断言继续用。
   await page.evaluate(() => { document.querySelector('[data-main-scroll] [data-slot="scroll-area-viewport"]').scrollTop = 0 })
   await page.waitForTimeout(300)
@@ -4288,6 +4301,11 @@ check('descent-cards-maximize-ready', descentBefore.cards.map((c) => c.key).join
     && mobileZoom.mainW === 245 && mobileZoom.text.includes('第一层权重')
     && mobileZoom.text.includes(`快照 ${Number(mobileZoom.index) + 1} / 100`),
     { source: mobileSource, zoom: mobileZoom })
+  // 390 页脚：滚到底核对间距、Separator 宽度、Badge 主题蓝与溢出；与 1440 用同一套 footerOk。
+  await scrollMainToBottom()
+  await page.waitForFunction(() => document.querySelector('[data-scene-chip][data-active="true"]')?.getAttribute('data-scene-chip') === '6')
+  const mobileFooter = await footerState()
+  check('page-footer-mobile', footerOk(mobileFooter) && mobileFooter.scrollTop >= mobileFooter.maxScroll - 2, mobileFooter)
   // 移动端主题按钮在抽屉页脚：打开目录后切换，再关掉抽屉。
   await mobileTrigger.click()
   await page.getByRole('dialog').waitFor()

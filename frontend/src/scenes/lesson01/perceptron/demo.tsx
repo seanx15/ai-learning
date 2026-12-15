@@ -179,7 +179,7 @@ export const PerceptronDemo = forwardRef<PerceptronHandle, DemoProps>(function P
           cardKey="input-space"
           title="输入空间"
           description={<span dangerouslySetInnerHTML={{ __html: BOUNDARY_TEX }} />}
-          footer={<SpaceLegend plane={view3d} />}
+        footer={<SpaceLegend />}
         >
           <div className="relative min-h-0 flex-1">
             {view3d ? (
