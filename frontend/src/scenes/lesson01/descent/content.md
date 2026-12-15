@@ -99,7 +99,7 @@ $$
 $$
 \begin{aligned}
 \frac{\partial E}{\partial w_i}
-&= -\sum_s \big(t_s - y^{(s)}\big)\,\frac{\partial y^{(s)}}{\partial w_i} &&\quad \text{链式法则、求和法则} \\
+&= -\sum_s \big(t_s - y^{(s)}\big)\,\frac{\partial y^{(s)}}{\partial w_i} &&\quad \text{链式法则、加法法则} \\
 &= -\sum_s \big(t_s - y^{(s)}\big)\,g'(in^{(s)})\,x_i^{(s)}
 \end{aligned}
 $$

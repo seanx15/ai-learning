@@ -61,7 +61,7 @@ E &= \frac12 \sum_k (t_k - a_k)^2 = \sum_k E_k, & E_k &= \frac12 (t_k - a_k)^2
 \end{aligned}
 $$
 
-系数 $\tfrac12$ 只为求导时抵消平方带来的 2。$E$ 是各项之和，求导时可以对每一项分别求导再相加（求和法则）；先看一个输出 $k$。
+系数 $\tfrac12$ 只为求导时抵消平方带来的 2。$E$ 是各项之和，求导时可以对每一项分别求导再相加（加法法则）；先看一个输出 $k$。
 
 **输出层的修正误差。** 修正误差 $\Delta_k=-\frac{\partial E_k}{\partial in_k}$ 按链式法则展开：
 
@@ -93,7 +93,7 @@ $$
 $$
 \begin{aligned}
 \Delta_j &= -\frac{\partial E}{\partial in_j} \\
-&= -\sum_k \frac{\partial E_k}{\partial in_j} &&\quad\text{求和法则} \\
+&= -\sum_k \frac{\partial E_k}{\partial in_j} &&\quad\text{加法法则} \\
 &= -\sum_k \Big(\frac{\partial E_k}{\partial in_k}\Big)\Big(\frac{\partial in_k}{\partial a_j}\Big)\Big(\frac{\partial a_j}{\partial in_j}\Big) &&\quad\text{链式法则} \\
 &= \sum_k \Delta_k\,w_{j,k}\,\frac{\partial g(in_j)}{\partial in_j} \\
 &= \Big(\sum_k w_{j,k}\,\Delta_k\Big) g'(in_j)
@@ -105,7 +105,7 @@ $$
 $$
 \begin{aligned}
 \Delta w_{i,j} &= -\frac{\partial E}{\partial w_{i,j}} \\
-&= -\sum_k \frac{\partial E_k}{\partial w_{i,j}} &&\quad\text{求和法则} \\
+&= -\sum_k \frac{\partial E_k}{\partial w_{i,j}} &&\quad\text{加法法则} \\
 &= -\sum_k \Big(\frac{\partial E_k}{\partial a_k}\Big)\Big(\frac{\partial a_k}{\partial w_{i,j}}\Big) &&\quad\text{链式法则} \\
 &= \sum_k (t_k-a_k)\,\frac{\partial g(in_k)}{\partial w_{i,j}} \\
 &= \sum_k (t_k-a_k)\,g'(in_k)\,\frac{\partial in_k}{\partial w_{i,j}} &&\quad\text{链式法则} \\

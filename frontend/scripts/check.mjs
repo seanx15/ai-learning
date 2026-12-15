@@ -2844,7 +2844,7 @@ check('descent-cards-maximize-ready', descentBefore.cards.map((c) => c.key).join
     && bpDerivation.tex.includes('\\frac{\\partial g(in_j)}{\\partial w_{i,j}}')
     && bpDerivation.tex.includes('\\sum_j w_{j,k}a_j')
     && bpDerivation.tex.includes('\\sum_i w_{i,j}a_i')
-    && bpDerivation.tex.includes('\\text{链式法则}') && bpDerivation.tex.includes('\\text{求和法则}')
+    && bpDerivation.tex.includes('\\text{链式法则}') && bpDerivation.tex.includes('\\text{加法法则}')
     && !bpDerivation.tex.includes('\\text{代入}') && !bpDerivation.text.includes('代入')
     && !bpDerivation.tex.includes("i'") && !bpDerivation.tex.includes("j'")
     && !bpDerivation.tex.includes('+ w_{j=0,k}') && !bpDerivation.tex.includes('+ w_{i=0,j}')
