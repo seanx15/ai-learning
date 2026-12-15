@@ -12,7 +12,7 @@ AI 入门分享第 1 课《从感知机到多层感知机》的完整材料：�
 |---|---|
 | `frontend/` | React 19 + Vite 8 + Tailwind 4 + shadcn（Base UI）前端；`src/scenes/lesson01/` 按 7 节组织场景 |
 | `frontend/dist/AI-01.html` | 已构建的系列单文件页面（`pnpm build` 的产物，随仓库提交，约 7.7 MB；命名规则 `AI-NN.html`） |
-| `frontend/scripts/check.mjs` | 整页浏览器回归（319 条断言；需本机 Chrome） |
+| `frontend/scripts/check.mjs` | 整页浏览器回归（320 条断言；需本机 Chrome） |
 | `frontend/src/scenes/lesson01/mnist/trace.json` | 100 张完整权重快照（约 3.4 MB；录制产物，随仓库提交） |
 | `courseware/` | 独立 uv 项目：纯 numpy 的 MLP、MNIST 读取、100 张快照的录制与校验；`lessons/` 放讲义与演示设计 |
 | `courseware/data/` | MNIST 原始数据（手动下载放入；不纳入版本库） |
@@ -36,7 +36,7 @@ pnpm dev                # 本地开发服务器（热更新）
 ```sh
 pnpm typecheck          # tsc --noEmit
 pnpm test:unit          # 单元测试（129 项）
-pnpm check              # 整页浏览器回归（319 条；需本机 Chrome，截图写到 .shots/，已忽略）
+pnpm check              # 整页浏览器回归（320 条；需本机 Chrome，截图写到 .shots/，已忽略）
 ```
 
 - `pnpm build` 先跑 `typecheck`，再用 Vite 把页面打成单个离线 HTML：`frontend/dist/AI-01.html`（内联字体、图片、公式与 KaTeX 样式、`trace.json`）。产物按系列命名：`--mode lesson01` → `AI-01.html`，以后的 `--mode lesson02` → `AI-02.html`；`.gitignore` 只放行 `dist/AI-*.html`。

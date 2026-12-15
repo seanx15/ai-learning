@@ -600,6 +600,12 @@ class SurfaceScene {
   private readonly requestFrame = () => {
     if (this.lost) return
     this.dirty = true
+    this.scheduleFrame()
+  }
+
+  /** 只排帧、不标脏：阻尼续帧与 controls.update() 里的 change 事件共用同一入口，不会重复排两帧。 */
+  private readonly scheduleFrame = () => {
+    if (this.lost) return
     if (!this.raf) this.raf = requestAnimationFrame(this.frame)
   }
 
@@ -612,12 +618,16 @@ class SurfaceScene {
       this.draw()
     }
     // 阻尼让相机在松手后继续动一会儿：只要还在动就继续排下一帧。
-    if (moved) this.raf = requestAnimationFrame(this.frame)
+    // 这里走 scheduleFrame 而不是直接 requestAnimationFrame：controls.update() 里的 change 事件
+    // 可能已经排过一帧，直接再排会让待执行回调指数增长（最大缩放全屏渲染时把页面拖死）。
+    if (moved) this.scheduleFrame()
   }
 
   private draw() {
     if (this.lost) return
     this.renderer.render(this.scene, this.camera)
+    // 当前缩放档位（相机距离 / 默认取景距离）：0.55 为最近档位（minDistance），1.00 为双击复位后的默认视角。
+    this.renderer.domElement.dataset.surfaceDistance = (this.camera.position.distanceTo(this.controls.target) / this.home.distance).toFixed(2)
     const projected = new THREE.Vector3()
     for (const { el, at } of this.labels) {
       projected.copy(at).project(this.camera)

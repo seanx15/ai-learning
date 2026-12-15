@@ -2788,6 +2788,74 @@ check('descent-cards-maximize-ready', descentBefore.cards.map((c) => c.key).join
       && await page.locator(`#${id} [data-demo-card="input-space"] [data-surface-plane]`).count() === 0
       && !(await legendHasPlane(id)))
   }
+  // 最大缩放档位（Ctrl/⌘+滚轮或键盘 + 键）拖拽旋转：rAF 不能重复排帧（旧实现里 controls.update() 的 change 事件
+  // 与 moved 续帧各排一帧，待执行回调指数增长；最大缩放时曲面铺满画布，渲染变贵，拖拽把整页拖死）。
+  // 用键盘 '='（dolly(0.9)^12 → 被 minDistance 夹到 0.55 档）到达最近档位；统计拖拽 + 阻尼期间的 rAF 排帧数：
+  // 有界（≤600）、停稳后不再排帧；并核对 data-surface-distance 钩子在最近档位约 0.55。
+  await jump('step-neuron-andor')
+  const zoomToggle = switch3d('step-neuron-andor')
+  await zoomToggle.click()
+  await wait3d('step-neuron-andor')
+  const zoomCanvas = page.locator('#step-neuron-andor canvas[data-surface3d]')
+  await zoomCanvas.focus()
+  for (let i = 0; i < 12; i++) await page.keyboard.press('=')
+  await page.waitForTimeout(500)
+  const zoomStart = await page.evaluate(() => {
+    const c = document.querySelector('#step-neuron-andor canvas[data-surface3d]')
+    const orig = window.requestAnimationFrame.bind(window)
+    window.__rafRestore = () => { window.requestAnimationFrame = orig }
+    window.__rafCount = 0
+    window.requestAnimationFrame = (cb) => { window.__rafCount++; return orig(cb) }
+    return { distance: Number(c?.dataset.surfaceDistance ?? 0), rafCount: window.__rafCount }
+  })
+  await page.waitForTimeout(300)
+  const rafBaseline = await page.evaluate(() => window.__rafCount)
+  const zbox = await zoomCanvas.boundingBox()
+  const zx = zbox.x + zbox.width / 2
+  const zy = zbox.y + zbox.height / 2
+  await page.mouse.move(zx, zy)
+  await page.mouse.down()
+  for (let i = 0; i < 8; i++) {
+    await page.mouse.move(zx + Math.sin(i / 2) * 60, zy + Math.cos(i / 2) * 30)
+    await page.waitForTimeout(25)
+  }
+  await page.mouse.up()
+  // 等阻尼停稳（rAF 计数连续 250ms 不变）；软件渲染下每帧较慢，给足 8s。
+  let rafAfterSettle = 0
+  let prevRaf = -1
+  for (let i = 0; i < 32; i++) {
+    await page.waitForTimeout(250)
+    const cur = await page.evaluate(() => window.__rafCount)
+    if (cur === prevRaf) { rafAfterSettle = cur; break }
+    prevRaf = cur
+    rafAfterSettle = cur
+  }
+  await page.waitForTimeout(450)
+  const zoomAfter = await page.evaluate(() => {
+    window.__rafRestore()
+    return {
+      rafCount: window.__rafCount,
+      distance: Number(document.querySelector('#step-neuron-andor canvas[data-surface3d]')?.dataset.surfaceDistance ?? 0),
+    }
+  })
+  await zoomToggle.click()
+  await page.waitForFunction(() => {
+    const step = document.getElementById('step-neuron-andor')
+    return !!step?.querySelector('svg[aria-label^="输入空间与"]') && !step.querySelector('canvas[data-surface3d]')
+  }, undefined, { timeout: 6000 })
+  const zoomRunaway = {
+    distanceStart: zoomStart.distance,
+    distanceAfter: zoomAfter.distance,
+    rafBeforeDrag: rafBaseline,
+    rafAfterSettle,
+    rafIdle: zoomAfter.rafCount,
+    rafDuring: rafAfterSettle - rafBaseline,
+    rafAfterIdle: zoomAfter.rafCount - rafAfterSettle,
+  }
+  check('surface-3d-zoom-no-runaway', zoomRunaway.distanceStart >= 0.5 && zoomRunaway.distanceStart <= 0.6
+    && zoomRunaway.distanceAfter >= 0.5 && zoomRunaway.distanceAfter <= 0.6
+    && zoomRunaway.rafDuring > 0 && zoomRunaway.rafDuring <= 600
+    && zoomRunaway.rafAfterIdle <= 2, zoomRunaway)
   // WebGL 上下文丢失兜底：preventDefault → 停 rAF → 回退静态 SVG（step 无平面）；再切回二维确保干净。
   await jump('step-neuron-andor')
   const lossToggle = switch3d('step-neuron-andor')
