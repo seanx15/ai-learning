@@ -252,12 +252,8 @@ export function App({ lesson }: { lesson: Lesson }) {
                 <footer data-page-footer className="mt-10 -mb-4 text-center text-xs tracking-wide text-muted-foreground text-balance sm:mt-12 sm:-mb-8">
                   <Separator data-page-footer-separator className="mb-4" />
                   Designed by SeanX &amp; Implemented by{' '}
-                  {/* 型号用官方 Badge 的 outline 默认配色，不覆盖主题色。 */}
-                  <Badge
-                    variant="outline"
-                    data-footer-model
-                    className="align-middle"
-                  >
+                  {/* 型号用官方 Badge 的默认变体配色，不覆盖主题色。 */}
+                  <Badge data-footer-model className="align-middle">
                     DeepSeek-V4.1-Flash-1214
                   </Badge>
                 </footer>
