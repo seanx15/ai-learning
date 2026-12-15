@@ -3,7 +3,7 @@ import katex from 'katex'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { cssColor } from '../engine/cssColor'
-import { PLANE_Z, Z_SCALE, axisTicks, boundaryEndpointsAttr, boundarySegment, meshData, meshToWorld, smoothPatches, stepPatches, toWorld, type Patch, type SurfaceProps, type Vec3 } from './surfaceGeometry'
+import { PLANE_Z, Z_SCALE, axisTicks, boundaryEndpointsAttr, boundarySegment, isSoftwareRenderer, meshData, meshToWorld, smoothPatches, stepPatches, surfacePixelRatio, toWorld, type Patch, type SurfaceProps, type Vec3 } from './surfaceGeometry'
 
 /** 取景方向：从前角的斜上方看，与 SVG 视图一致（a₁ 向右、a₂ 向左）。 */
 const VIEW_DIR = new THREE.Vector3(-1, -1, 0.78).normalize()
@@ -20,6 +20,30 @@ const FIT_CORNERS: THREE.Vector3[] = (() => {
 })()
 /** 取景余量（NDC）：左右、上方各留一点，下方多留一些给操作提示。 */
 const FIT_MARGIN = { x: 0.88, top: 0.9, bottom: 0.8 }
+
+/**
+ * 一次性探测当前 WebGL 是否跑在软件渲染器（SwiftShader / llvmpipe / softpipe / SWANGLE / lavapipe / Basic Render Driver 等）上。
+ * 探测用的 canvas 随即 loseContext；探测失败按硬件处理（渲染器创建失败时仍会回退 SVG）。结果缓存，整个页面只探测一次。
+ */
+let softwareWebGL: boolean | undefined
+function isSoftwareWebGL(): boolean {
+  if (softwareWebGL !== undefined) return softwareWebGL
+  try {
+    const canvas = document.createElement('canvas')
+    const gl = canvas.getContext('webgl2') || canvas.getContext('webgl')
+    if (!gl) {
+      softwareWebGL = false
+      return softwareWebGL
+    }
+    const ext = gl.getExtension('WEBGL_debug_renderer_info')
+    const renderer = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER) ?? '')
+    gl.getExtension('WEBGL_lose_context')?.loseContext()
+    softwareWebGL = isSoftwareRenderer(renderer)
+  } catch {
+    softwareWebGL = false
+  }
+  return softwareWebGL
+}
 
 type Colors = Record<'panel' | 'pos' | 'neg' | 'target' | 'danger' | 'fg' | 'muted' | 'line', string>
 
@@ -81,6 +105,8 @@ function ringTexture(color: string, dashed = false): THREE.CanvasTexture {
  */
 class SurfaceScene {
   private readonly renderer: THREE.WebGLRenderer
+  private readonly onUnavailable: () => void
+  private readonly software: boolean
   private readonly camera = new THREE.PerspectiveCamera(30, 1, 0.05, 40)
   private readonly controls: OrbitControls
   private readonly scene = new THREE.Scene()
@@ -106,7 +132,12 @@ class SurfaceScene {
   private range = { lo: NaN, hi: NaN }
   private axesReady = false
   private raf = 0
+  private resizeRaf = 0
   private dirty = true
+  /** WebGL 上下文是否已丢失：丢失后停 rAF、不再渲染，并由组件回退到静态 SVG。 */
+  private lost = false
+  /** 当前绘图缓冲的像素比（由 resize 按尺寸 + devicePixelRatio 计算）。 */
+  private pixelRatio = 0
   private width = 0
   private height = 0
   /** 复位用的默认视角：按画布尺寸算出的位置和注视点。 */
@@ -117,10 +148,18 @@ class SurfaceScene {
   private readonly themeObserver: MutationObserver
   private readonly disposables: { dispose(): void }[] = []
 
-  constructor(host: HTMLElement, overlay: HTMLElement, props: SurfaceProps) {
+  constructor(host: HTMLElement, overlay: HTMLElement, props: SurfaceProps, onUnavailable: () => void) {
     this.overlay = overlay
     this.props = props
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
+    this.onUnavailable = onUnavailable
+    this.software = isSoftwareWebGL()
+    // 软件 WebGL（SwiftShader 等）关闭 antialias，避免最大化时 4× MSAA 叠加软件光栅化拖垮帧率；
+    // 硬件路径请求高性能 GPU（双显卡笔记本尽量用独显），软件路径不设该提示。
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: !this.software,
+      alpha: true,
+      ...(this.software ? {} : { powerPreference: 'high-performance' as const }),
+    })
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
     this.renderer.setClearColor(0x000000, 0)
     const canvas = this.renderer.domElement
@@ -131,6 +170,7 @@ class SurfaceScene {
     const planeAria = props.kind === 'smooth' ? '；图中含函数值 = 0.5 的平面，它与曲面的交线就是二维视图里的分界线' : ''
     canvas.setAttribute('aria-label', `${baseAria}${planeAria}；可拖动或用方向键旋转`)
     canvas.dataset.surface3d = ''
+    if (this.software) canvas.dataset.surfaceSoftware = 'true'
     host.prepend(canvas)
 
     this.camera.up.set(0, 0, 1)
@@ -149,6 +189,8 @@ class SurfaceScene {
     this.controls.addEventListener('change', this.requestFrame)
     canvas.addEventListener('dblclick', this.reset)
     canvas.addEventListener('keydown', this.onKey)
+    canvas.addEventListener('webglcontextlost', this.onContextLost)
+    canvas.addEventListener('webglcontextrestored', this.onContextRestored)
     // 不带 Ctrl 的滚轮留给页面滚动：事件在到达画布之前就拦下，three.js 的缩放不会响应。
     host.addEventListener('wheel', this.onWheel, { capture: true, passive: true })
 
@@ -225,14 +267,19 @@ class SurfaceScene {
       this.wire.geometry, this.axes.geometry, this.back.geometry, this.drops.geometry,
     )
 
-    this.observer = new ResizeObserver(() => this.resize())
+    this.observer = new ResizeObserver(() => this.requestResize())
     this.observer.observe(host)
+    window.addEventListener('resize', this.onWindowResize)
     this.themeObserver = new MutationObserver(() => this.onTheme())
     this.themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
 
     this.applyColors()
     this.update(props)
     this.resize()
+    // 创建后上下文已丢失（极少数驱动/资源耗尽场景）也直接回退 SVG。
+    if (this.renderer.getContext().isContextLost()) {
+      this.onContextLost(new Event('webglcontextlost', { cancelable: true }))
+    }
   }
 
   /** 拖动、滚轮、按键都算动过视角。 */
@@ -241,8 +288,52 @@ class SurfaceScene {
     this.requestFrame()
   }
 
+  /**
+   * WebGL 上下文丢失：阻止默认行为（允许浏览器恢复），停掉 rAF 并把视图交给静态 SVG 回退。
+   * 不在丢失状态下继续渲染或自动重试，避免黑屏/反复创建上下文卡死页面。
+   */
+  private readonly onContextLost = (event: Event) => {
+    event.preventDefault()
+    if (this.lost) return
+    this.lost = true
+    if (this.raf) {
+      cancelAnimationFrame(this.raf)
+      this.raf = 0
+    }
+    if (this.resizeRaf) {
+      cancelAnimationFrame(this.resizeRaf)
+      this.resizeRaf = 0
+    }
+    this.onUnavailable()
+  }
+
+  /** 上下文恢复：清理丢失标记和待执行的帧；视图已回退 SVG，不重新启动渲染循环。 */
+  private readonly onContextRestored = () => {
+    this.lost = false
+    if (this.raf) {
+      cancelAnimationFrame(this.raf)
+      this.raf = 0
+    }
+    if (this.resizeRaf) {
+      cancelAnimationFrame(this.resizeRaf)
+      this.resizeRaf = 0
+    }
+  }
+
+  private readonly onWindowResize = () => this.requestResize()
+
+  /** 用 rAF 合并连续的 ResizeObserver / window resize 回调，避免窗口缩放或拖正文宽度时每帧重分配缓冲。 */
+  private readonly requestResize = () => {
+    if (this.lost || this.resizeRaf) return
+    this.resizeRaf = requestAnimationFrame(() => {
+      this.resizeRaf = 0
+      this.resize()
+    })
+  }
+
   /** 参数变化：重算曲面、坐标轴和样本点。 */
   update(props: SurfaceProps) {
+    if (this.lost) return
     const lo = props.lo ?? -0.5
     const hi = props.hi ?? 1.5
     const n = props.n ?? 24
@@ -436,14 +527,24 @@ class SurfaceScene {
   }
 
   resize() {
+    if (this.lost) return
     const host = this.renderer.domElement.parentElement
     if (!host) return
     const w = host.clientWidth
     const h = host.clientHeight
     if (w < 2 || h < 2) return
+    // 每次按当前 CSS 尺寸 + devicePixelRatio 重算像素比：普通卡片仍 min(dpr, 2)，最大化时按 2MP / 1600 边长收敛。
+    const ratio = surfacePixelRatio(w, h, window.devicePixelRatio || 1, this.software)
+    if (this.width === w && this.height === h && this.pixelRatio === ratio) return
     this.width = w
     this.height = h
+    this.pixelRatio = ratio
+    // 先设 pixelRatio 再 setSize，canvas.width/height 才会按新比例分配绘图缓冲。
+    this.renderer.setPixelRatio(ratio)
     this.renderer.setSize(w, h, false)
+    const canvas = this.renderer.domElement
+    canvas.dataset.surfacePixelRatio = ratio.toFixed(2)
+    canvas.dataset.surfaceBufferPixels = String(canvas.width * canvas.height)
     this.camera.aspect = w / h
     this.camera.updateProjectionMatrix()
     this.fit()
@@ -497,12 +598,14 @@ class SurfaceScene {
   }
 
   private readonly requestFrame = () => {
+    if (this.lost) return
     this.dirty = true
     if (!this.raf) this.raf = requestAnimationFrame(this.frame)
   }
 
   private readonly frame = () => {
     this.raf = 0
+    if (this.lost) return
     const moved = this.controls.update()
     if (moved || this.dirty) {
       this.dirty = false
@@ -513,6 +616,7 @@ class SurfaceScene {
   }
 
   private draw() {
+    if (this.lost) return
     this.renderer.render(this.scene, this.camera)
     const projected = new THREE.Vector3()
     for (const { el, at } of this.labels) {
@@ -583,6 +687,7 @@ class SurfaceScene {
 
   dispose() {
     if (this.raf) cancelAnimationFrame(this.raf)
+    if (this.resizeRaf) cancelAnimationFrame(this.resizeRaf)
     this.observer.disconnect()
     this.themeObserver.disconnect()
     const canvas = this.renderer.domElement
@@ -590,6 +695,9 @@ class SurfaceScene {
     this.controls.removeEventListener('change', this.requestFrame)
     canvas.removeEventListener('dblclick', this.reset)
     canvas.removeEventListener('keydown', this.onKey)
+    canvas.removeEventListener('webglcontextlost', this.onContextLost)
+    canvas.removeEventListener('webglcontextrestored', this.onContextRestored)
+    window.removeEventListener('resize', this.onWindowResize)
     canvas.parentElement?.removeEventListener('wheel', this.onWheel, { capture: true })
     this.controls.dispose()
     for (const item of this.disposables) item.dispose()
@@ -617,7 +725,7 @@ export function Surface3DCanvas({ onUnavailable, ...props }: SurfaceProps & { on
     if (!el || !labels) return
     let instance: SurfaceScene
     try {
-      instance = new SurfaceScene(el, labels, props)
+      instance = new SurfaceScene(el, labels, props, onUnavailable)
     } catch {
       onUnavailable()
       return

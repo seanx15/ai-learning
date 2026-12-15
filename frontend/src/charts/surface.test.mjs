@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { DEPTH, HALF_W, HEIGHT, ORIGIN, VIEW, Z_SCALE, boundaryEndpointsAttr, boundarySegment, meshData, meshToWorld, project, smoothPatches, stepPatches } from './surfaceGeometry.ts'
+import { DEPTH, HALF_W, HEIGHT, MAX_SURFACE_BUFFER_PIXELS, MAX_SURFACE_BUFFER_SIDE, ORIGIN, VIEW, Z_SCALE, boundaryEndpointsAttr, boundarySegment, isSoftwareRenderer, meshData, meshToWorld, project, smoothPatches, stepPatches, surfacePixelRatio } from './surfaceGeometry.ts'
 
 const step = (z) => (z > 0 ? 1 : 0)
 const svgPoints = (patch) => patch.verts.map(([u, v, z]) => project(u, v, z))
@@ -140,4 +140,66 @@ test('the 0.5 plane cuts a smooth sigmoid surface at g(in) = 0.5, and moves with
 test('a boundary outside the input square has no segment', () => {
   assert.equal(boundarySegment((a1, a2) => a1 + a2 + 10, -0.5, 1.5), null)
   assert.equal(boundaryEndpointsAttr(null), '')
+})
+
+test('surfacePixelRatio keeps small cards at min(dpr, 2)', () => {
+  assert.equal(surfacePixelRatio(357, 242, 2), 2)
+  assert.equal(surfacePixelRatio(357, 242, 3), 2)
+  assert.equal(surfacePixelRatio(357, 242, 1), 1)
+  assert.equal(surfacePixelRatio(357, 242, 1.5), 1.5)
+})
+
+test('surfacePixelRatio caps maximized 1168×1053 and 772×657 drawing buffers at 2.0 MP', () => {
+  const ratio = surfacePixelRatio(1168, 1053, 2)
+  assert.ok(ratio > 1 && ratio < 2, `像素比应在 1×–2× 之间，实际 ${ratio}`)
+  assert.ok(Math.abs(ratio - 1.28) < 0.02, `最大化时约 1.28×，实际 ${ratio}`)
+  const buffer = Math.floor(1168 * ratio) * Math.floor(1053 * ratio)
+  assert.ok(buffer <= MAX_SURFACE_BUFFER_PIXELS, `缓冲 ${buffer} 不应超过 ${MAX_SURFACE_BUFFER_PIXELS}`)
+  assert.ok(buffer > 1_000_000, `最大化仍应高于 1MP（不是被压到 1×），实际 ${buffer}`)
+  const narrow = surfacePixelRatio(772, 657, 2)
+  assert.ok(Math.abs(narrow - 1.99) < 0.02, `772×657 最大化约 1.99×，实际 ${narrow}`)
+  const narrowBuffer = Math.floor(772 * narrow) * Math.floor(657 * narrow)
+  assert.ok(narrowBuffer <= MAX_SURFACE_BUFFER_PIXELS, `缓冲 ${narrowBuffer} 不应超过 ${MAX_SURFACE_BUFFER_PIXELS}`)
+  assert.ok(narrowBuffer > 1_900_000, `缓冲应贴近 2MP，实际 ${narrowBuffer}`)
+})
+
+test('software WebGL drops to 1× and software renderers are recognized', () => {
+  for (const name of [
+    'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)',
+    'llvmpipe (LLVM 15.0.7, 256 bits)',
+    'softpipe',
+    'ANGLE (Google, Vulkan 1.3.0 (swangle))',
+    'lavapipe',
+    'ANGLE (Microsoft, Microsoft Basic Render Driver Direct3D11 vs_5_0 ps_5_0, D3D11)',
+  ]) {
+    assert.equal(isSoftwareRenderer(name), true, `${name} 应识别为软件渲染`)
+  }
+  for (const name of [
+    'ANGLE (NVIDIA, NVIDIA GeForce RTX 2080 Direct3D11 vs_5_0 ps_5_0, D3D11)',
+    'Apple M1',
+    '',
+  ]) {
+    assert.equal(isSoftwareRenderer(name), false, `${name} 不应识别为软件渲染`)
+  }
+  assert.equal(surfacePixelRatio(1168, 1053, 2, true), 1)
+  assert.equal(surfacePixelRatio(357, 242, 2, true), 1)
+})
+
+test('surfacePixelRatio keeps the long side within 1600 and the buffer within budget', () => {
+  // 普通 1600×1000：长边正好 1600，回到 1×，缓冲 1.6MP。
+  assert.equal(surfacePixelRatio(1600, 1000, 2), 1)
+  // 超过 1600 的 CSS 尺寸：按长边/面积硬上限压到 1× 以下，优先保证不超预算。
+  const ratio = surfacePixelRatio(2000, 1000, 2)
+  assert.ok(ratio > 0 && ratio < 1, `超宽视图应低于 1×，实际 ${ratio}`)
+  const w = Math.floor(2000 * ratio)
+  const h = Math.floor(1000 * ratio)
+  assert.ok(Math.max(w, h) <= MAX_SURFACE_BUFFER_SIDE, `长边 ${Math.max(w, h)} 不应超过 ${MAX_SURFACE_BUFFER_SIDE}`)
+  assert.ok(w * h <= MAX_SURFACE_BUFFER_PIXELS, `缓冲 ${w * h} 不应超过 ${MAX_SURFACE_BUFFER_PIXELS}`)
+})
+
+test('surfacePixelRatio falls back to 1 for invalid or tiny sizes', () => {
+  for (const [w, h] of [[0, 0], [-1, 100], [NaN, 100], [1, 1], [2, 1]]) {
+    assert.equal(surfacePixelRatio(w, h, 2), 1, `${w}×${h} 应兜底 1×`)
+  }
+  assert.equal(surfacePixelRatio(800, 600, NaN), 1)
 })

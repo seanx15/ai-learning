@@ -6,7 +6,7 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { chromium } from 'playwright'
 // 三维视图回退到 SVG 时，用与画面相同的投影公式核对点的高度（Node 26 可直接导入项目里的 .ts）。
-import { project } from '../src/charts/surfaceGeometry.ts'
+import { MAX_SURFACE_BUFFER_PIXELS, MAX_SURFACE_BUFFER_SIDE, isSoftwareRenderer, project } from '../src/charts/surfaceGeometry.ts'
 import { registerHooks } from 'node:module'
 // 反向传播的逐样本断言：直接用场景的纯逻辑模块和代码面板源码核对页面读数（Node 26 可直接导入 .ts）。
 import { forward as bpForward, loss as bpLoss, sigmoid as bpSigmoid } from '../src/engine/models.ts'
@@ -2788,6 +2788,71 @@ check('descent-cards-maximize-ready', descentBefore.cards.map((c) => c.key).join
       && await page.locator(`#${id} [data-demo-card="input-space"] [data-surface-plane]`).count() === 0
       && !(await legendHasPlane(id)))
   }
+  // WebGL 上下文丢失兜底：preventDefault → 停 rAF → 回退静态 SVG（step 无平面）；再切回二维确保干净。
+  await jump('step-neuron-andor')
+  const lossToggle = switch3d('step-neuron-andor')
+  await lossToggle.click()
+  await wait3d('step-neuron-andor')
+  const lossErrorsBefore = report.errors.length
+  const lossStarted = await page.evaluate(() => {
+    const canvas = document.querySelector('#step-neuron-andor canvas[data-surface3d]')
+    if (!canvas) return { dispatched: false, defaultPrevented: false, software: false, ratio: null }
+    const event = new Event('webglcontextlost', { cancelable: true })
+    const notCanceled = canvas.dispatchEvent(event)
+    return {
+      dispatched: true,
+      defaultPrevented: event.defaultPrevented,
+      notCanceled,
+      software: canvas.dataset.surfaceSoftware === 'true',
+      ratio: canvas.dataset.surfacePixelRatio ?? null,
+    }
+  })
+  await page.waitForFunction(() => {
+    const step = document.getElementById('step-neuron-andor')
+    return !!step?.querySelector('svg[aria-label^="输入空间的三维视图"]') && !step.querySelector('canvas[data-surface3d]')
+  }, undefined, { timeout: 6000 })
+  const lossFallback = await page.evaluate(() => {
+    const step = document.getElementById('step-neuron-andor')
+    const svg = step?.querySelector('svg[aria-label^="输入空间的三维视图"]')
+    const footer = step?.querySelector('[data-demo-card="input-space"] [data-slot="card-footer"]')
+    return {
+      svg: !!svg,
+      canvas: step?.querySelectorAll('canvas[data-surface3d]').length ?? -1,
+      renderer: svg?.getAttribute('data-surface-renderer') ?? null,
+      aria: svg?.getAttribute('aria-label') ?? '',
+      plane: step?.querySelectorAll('[data-demo-card="input-space"] [data-surface-plane]').length ?? -1,
+      planeFill: svg?.querySelectorAll('[data-plane-fill]').length ?? -1,
+      legendPlane: (footer?.innerText ?? '').includes('函数值 = 0.5 平面'),
+      errors: [],
+    }
+  })
+  await lossToggle.click()
+  await page.waitForFunction(() => {
+    const step = document.getElementById('step-neuron-andor')
+    return !!step?.querySelector('svg[aria-label^="输入空间与"]')
+      && !step.querySelector('canvas[data-surface3d]')
+      && !step.querySelector('svg[aria-label^="输入空间的三维视图"]')
+  }, undefined, { timeout: 6000 })
+  const lossBack2d = await page.evaluate(() => {
+    const step = document.getElementById('step-neuron-andor')
+    const footer = step?.querySelector('[data-demo-card="input-space"] [data-slot="card-footer"]')
+    const toggle = step?.querySelector('[data-demo-card="input-space"] button[aria-pressed]')
+    return {
+      pressed: toggle?.getAttribute('aria-pressed') ?? null,
+      plane: step?.querySelectorAll('[data-demo-card="input-space"] [data-surface-plane]').length ?? -1,
+      legendPlane: (footer?.innerText ?? '').includes('函数值 = 0.5 平面'),
+      errors: [],
+    }
+  })
+  lossFallback.errors = report.errors.slice(lossErrorsBefore)
+  lossBack2d.errors = report.errors.slice(lossErrorsBefore)
+  check('surface-3d-context-loss', lossStarted.dispatched && lossStarted.defaultPrevented && lossFallback.svg
+    && lossFallback.canvas === 0 && lossFallback.renderer === 'svg'
+    && !lossFallback.aria.includes('0.5') && !lossFallback.aria.includes('分界线')
+    && lossFallback.plane === 0 && lossFallback.planeFill === 0 && !lossFallback.legendPlane
+    && lossBack2d.pressed === 'false' && lossBack2d.plane === 0 && !lossBack2d.legendPlane
+    && lossFallback.errors.length === 0 && lossBack2d.errors.length === 0,
+    { started: lossStarted, fallback: lossFallback, back2d: lossBack2d })
 
   // 反向传播：1970 年代与 1986 两步；官方 Code Block 代码面板 12 行（逐样本训练步）；播完一整个训练步后损失表记一步。
   const backpropEras = [await era('step-backprop-stuck'), await era('step-backprop-bp')]
@@ -4330,6 +4395,83 @@ check('descent-cards-maximize-ready', descentBefore.cards.map((c) => c.key).join
   await jump('step-neuron-andor')
   await page.screenshot({ path: path.join(out, '09-light.png') })
   check('offline-no-external-requests', report.requests.length === 0, report.requests)
+  // 最大化三维视图的绘图缓冲预算：用独立的硬件/DPR2 context（主回归带 --disable-gpu，会走软件降级）。
+  // 硬件路径：DPR2 下 1168×1053 的 CSS 画布像素比自适应收敛到约 1.28，缓冲 ≤2.0MP（≤1600 单边）；
+  // 若该环境仍只有软件 WebGL，则按设计降到 1×（缓冲 = CSS 面积，仍 ≤2.0MP），并核对软件检测一致。
+  const budgetBrowser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--ignore-gpu-blocklist'] })
+  try {
+    const budgetContext = await budgetBrowser.newContext({ viewport: { width: 1600, height: 1000 }, deviceScaleFactor: 2 })
+    const budgetPage = await budgetContext.newPage()
+    const budgetErrors = []
+    budgetPage.on('console', (message) => { if (message.type() === 'error') budgetErrors.push(`console: ${message.text()}`) })
+    budgetPage.on('pageerror', (error) => budgetErrors.push(`pageerror: ${String(error)}`))
+    await budgetPage.goto(url)
+    await budgetPage.waitForFunction((n) => document.querySelectorAll('[data-step]').length === n, BLOCKS)
+    // 正文宽度拉到最大（End → 1400；侧栏占位时由可用宽度自动收缩）。
+    await budgetPage.getByRole('separator', { name: '调整正文宽度（右侧）' }).focus()
+    await budgetPage.keyboard.press('End')
+    await budgetPage.waitForFunction(() => (document.querySelector('.resizable-content-column')?.getBoundingClientRect().width ?? 0) >= 1100, undefined, { timeout: 5000 })
+    // 第 1 节输入空间切三维，再把卡片最大化。
+    await budgetPage.locator('#step-neuron-andor [data-demo-card="input-space"]').getByRole('button', { name: '三维', exact: true }).click()
+    await budgetPage.waitForFunction(() => {
+      const canvas = document.querySelector('#step-neuron-andor canvas[data-surface3d]')
+      return !!canvas && canvas.width > 0 && canvas.height > 0
+    }, undefined, { timeout: 8000 })
+    await budgetPage.locator('#step-neuron-andor [data-card-maximize="input-space"]').click()
+    await budgetPage.waitForFunction(() => {
+      const card = document.querySelector('#step-neuron-andor [data-demo-card="input-space"]')
+      const canvas = card?.querySelector('canvas[data-surface3d]')
+      if (!card || !canvas || card.getAttribute('data-maximized') !== 'true') return false
+      const r = canvas.getBoundingClientRect()
+      const buffer = canvas.width * canvas.height
+      return r.width > 800 && !!canvas.dataset.surfacePixelRatio && !!canvas.dataset.surfaceBufferPixels
+        && Math.abs(Number(canvas.dataset.surfaceBufferPixels) - buffer) <= 2
+    }, undefined, { timeout: 8000 })
+    await budgetPage.waitForTimeout(250)
+    const budget = await budgetPage.evaluate(() => {
+      const card = document.querySelector('#step-neuron-andor [data-demo-card="input-space"]')
+      const canvas = card?.querySelector('canvas[data-surface3d]')
+      const r = canvas?.getBoundingClientRect()
+      const probe = document.createElement('canvas')
+      const gl = probe.getContext('webgl2') || probe.getContext('webgl')
+      let renderer = ''
+      if (gl) {
+        const ext = gl.getExtension('WEBGL_debug_renderer_info')
+        renderer = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER) ?? '')
+        gl.getExtension('WEBGL_lose_context')?.loseContext()
+      }
+      return {
+        dpr: devicePixelRatio,
+        maximized: card?.getAttribute('data-maximized') === 'true',
+        cssW: r ? Math.round(r.width) : 0,
+        cssH: r ? Math.round(r.height) : 0,
+        attrW: canvas?.width ?? 0,
+        attrH: canvas?.height ?? 0,
+        buffer: (canvas?.width ?? 0) * (canvas?.height ?? 0),
+        bufferAttr: Number(canvas?.dataset.surfaceBufferPixels ?? NaN),
+        ratio: canvas ? parseFloat(canvas.dataset.surfacePixelRatio ?? '') : null,
+        ratioText: canvas?.dataset.surfacePixelRatio ?? null,
+        software: canvas?.dataset.surfaceSoftware === 'true',
+        renderer,
+        canvases: document.querySelectorAll('#step-neuron-andor canvas[data-surface3d]').length,
+        errors: [],
+      }
+    })
+    budget.errors = budgetErrors
+    const expectedSoftware = isSoftwareRenderer(budget.renderer)
+    const ratioOk = budget.ratioText !== null && budget.ratio === Number(budget.ratioText)
+      && (budget.software ? budget.ratio === 1 : budget.ratio > 1 && budget.ratio < 2)
+    check('surface-3d-buffer-budget',
+      budget.dpr === 2 && budget.maximized && budget.cssW > 800 && budget.canvases === 1
+      && budget.buffer <= MAX_SURFACE_BUFFER_PIXELS && budget.buffer > 1_000_000
+      && budget.buffer === budget.attrW * budget.attrH && budget.bufferAttr === budget.buffer
+      && budget.attrW < budget.cssW * 2 && budget.attrH < budget.cssH * 2
+      && budget.attrW <= MAX_SURFACE_BUFFER_SIDE && budget.attrH <= MAX_SURFACE_BUFFER_SIDE
+      && budget.software === expectedSoftware && ratioOk && budget.errors.length === 0,
+      { ...budget, expectedSoftware })
+  } finally {
+    await budgetBrowser.close()
+  }
 } catch (error) {
   report.errors.push(String(error?.stack ?? error))
 } finally {

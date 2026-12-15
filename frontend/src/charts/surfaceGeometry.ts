@@ -21,6 +21,42 @@ export const Z_SCALE = 0.55
 /** 输入空间三维图里叠加的水平平面高度：函数值 = 0.5。 */
 export const PLANE_Z = 0.5
 
+/** WebGL 三维视图的绘图缓冲硬预算：最大化时也把像素数压在 200 万以内（普通卡片仍按 DPR 清晰渲染）。 */
+export const MAX_SURFACE_BUFFER_PIXELS = 2_000_000
+/** 绘图缓冲单边上限（与上面的总像素预算一起约束超宽/超高视图）。 */
+export const MAX_SURFACE_BUFFER_SIDE = 1600
+
+/**
+ * 三维 Canvas 的像素比（纯函数，便于单测）。
+ * - 普通卡片：保持 min(devicePixelRatio, 2)，高分屏仍是 2×；
+ * - 尺寸变大：按 sqrt(MAX_SURFACE_BUFFER_PIXELS / (w*h)) 与 MAX_SURFACE_BUFFER_SIDE / max(w,h) 收敛；
+ * - 软件渲染（SwiftShader / llvmpipe 等）：封顶 1×（不叠加 MSAA），仍受预算/边长约束；
+ * - 非法或极小尺寸（<2px）兜底 1；结果向下取到 3 位小数，保证 floor(w*ratio)*floor(h*ratio) 不超过预算。
+ * 注意：只有当 CSS 尺寸本身大到超过预算/1600 边长时，结果才会低于 1（此时硬上限优先）。
+ */
+export function surfacePixelRatio(
+  cssW: number,
+  cssH: number,
+  devicePixelRatio: number,
+  software = false,
+): number {
+  if (!Number.isFinite(cssW) || !Number.isFinite(cssH) || cssW < 2 || cssH < 2) return 1
+  const dprRaw = Number.isFinite(devicePixelRatio) && devicePixelRatio > 0 ? devicePixelRatio : 1
+  const base = software ? 1 : Math.min(Math.max(dprRaw, 1), 2)
+  const budget = Math.min(
+    Math.sqrt(MAX_SURFACE_BUFFER_PIXELS / (cssW * cssH)),
+    MAX_SURFACE_BUFFER_SIDE / Math.max(cssW, cssH),
+  )
+  const ratio = Math.min(base, budget)
+  if (!Number.isFinite(ratio) || ratio <= 0) return 1
+  return Math.max(0.001, Math.floor(ratio * 1000) / 1000)
+}
+
+/** 软件 WebGL 渲染器名称识别：SwiftShader、llvmpipe、softpipe、SWANGLE、lavapipe、swrast、Basic Render Driver（WARP/远程桌面）等。 */
+export function isSoftwareRenderer(renderer: string): boolean {
+  return /swiftshader|llvmpipe|softpipe|software|swangle|lavapipe|swrast|basic render/i.test(renderer)
+}
+
 export interface Projected {
   x: number
   y: number
