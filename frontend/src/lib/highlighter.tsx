@@ -5,14 +5,15 @@ import {
   type HighlighterCore,
 } from "shiki/core"
 import { createJavaScriptRegexEngine } from "shiki/engine/javascript"
-
-import { LESSON_CODE_DARK, LESSON_CODE_LIGHT } from "./code-theme"
+import githubLight from "shiki/themes/github-light.mjs"
+import githubDark from "shiki/themes/github-dark.mjs"
 
 /**
  * shadcn/ui 官方 Code Block 的高亮引擎（registry: base-vega/use-highlighted-code 的 lib/highlighter.tsx）。
  * 用 shiki 的 JavaScript 正则引擎，不加载 WASM，离线可用；语言在首次使用时才加载。
  * 这里展示的代码都是 Python，所以语言表只保留 python（官方文档允许按需增删），避免单文件产物膨胀。
- * 主题不用 shiki 自带的 github-light/github-dark，而是这套配色（src/lib/code-theme.ts，颜色走主题 token）。
+ * 配色使用 shadcn/ui 官方 Code Block 原版：shiki 的 github-light / github-dark（本地主题，无 CDN），
+ * 深/浅色随 .dark 自动切换；容器背景、行号、复制按钮、当前行高亮仍走页面主题。
  */
 const languages = {
   python: () => import("shiki/langs/python.mjs"),
@@ -26,7 +27,7 @@ let highlighter: Promise<HighlighterCore> | undefined
 
 function getHighlighter() {
   highlighter ??= createHighlighterCore({
-    themes: [LESSON_CODE_LIGHT, LESSON_CODE_DARK],
+    themes: [githubLight, githubDark],
     langs: [],
     engine: createJavaScriptRegexEngine({ forgiving: true }),
   })
@@ -70,7 +71,7 @@ export async function loadHighlighter(language: string) {
       const tokenize = (text: string) =>
         shiki.codeToTokens(text, {
           lang,
-          themes: { light: "lesson-code-light", dark: "lesson-code-dark" },
+          themes: { light: "github-light", dark: "github-dark" },
           defaultColor: false,
           grammarState: state,
         }).tokens

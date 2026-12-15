@@ -3,7 +3,7 @@ import katex from 'katex'
 import type { Theme } from '../../../theme'
 import { SAMPLES, TRACE } from './data'
 import { FONT, T } from './MathText'
-import { WeightGrid } from './WeightGrid'
+import { WeightZoom } from './WeightGrid'
 
 const [N_IN, N_HIDDEN, N_OUT] = TRACE.model.sizes
 const tex = (src: string) => katex.renderToString(src, { throwOnError: false })
@@ -161,7 +161,7 @@ export function NetworkView({ sample, snapshot, theme, hidden, out, predict, tar
         </figure>
         <span aria-hidden className="text-xs text-muted-foreground">{ARROW}</span>
         <figure className="flex min-w-0 flex-col items-center gap-1" data-weight-figure>
-          <WeightGrid index={snapshot} theme={theme} />
+          <WeightZoom index={snapshot} theme={theme} />
           <figcaption className="text-center text-[11px] leading-snug text-muted-foreground">
             <span className="text-fg">第一层权重</span> <span dangerouslySetInnerHTML={{ __html: WEIGHT_LABEL }} />：{N_HIDDEN} 个隐藏神经元各一张 28×28 图
           </figcaption>

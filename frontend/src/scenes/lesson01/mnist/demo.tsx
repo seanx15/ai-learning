@@ -206,9 +206,11 @@ export const MnistDemo = forwardRef<MnistHandle, DemoProps>(function MnistDemo({
           step={1}
           onValueChange={(v) => replayRef.current?.seek(Array.isArray(v) ? v[0] : v)}
           aria-label="快照"
-          className="min-w-[120px] flex-1"
+          className="min-w-0 flex-1"
         />
-        <span className="w-14 shrink-0 text-right tabular-nums">{view.index + 1} / {REPLAY}</span>
+        <span className="min-w-[4.5rem] shrink-0 whitespace-nowrap text-right tabular-nums" data-slider-readout>
+          {view.index + 1} / {REPLAY}
+        </span>
       </div>
       <p className="text-xs text-muted-foreground">
         点播放依次看 100 张快照；拖动滑块跳到任意一张；换一张测试图，看预测怎样随权重变化。第一层权重图也跟着当前快照更新。

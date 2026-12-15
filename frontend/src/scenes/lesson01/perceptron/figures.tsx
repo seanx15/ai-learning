@@ -31,15 +31,7 @@ export function Mark1PhotoFigure() {
             className="h-auto w-full rounded-md border border-line"
           />
           <figcaption className="text-center text-xs leading-relaxed text-muted-foreground">
-            操作员把印有图案的卡片放在感光板前。照片于 1960 年 6 月公开。美国国家海军博物馆藏，公有领域。来源：
-            <a
-              className="text-highlight underline underline-offset-2"
-              href="https://commons.wikimedia.org/wiki/File:330-PSA-80-60_(USN_710739)_(20897323365).jpg"
-              target="_blank"
-              rel="noreferrer"
-            >
-              Wikimedia Commons
-            </a>
+            操作员把印有图案的卡片放在感光板前。照片于 1960 年 6 月公开。美国国家海军博物馆藏，公有领域。来源：Wikimedia Commons。
           </figcaption>
         </figure>
       </div>

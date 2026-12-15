@@ -1,9 +1,9 @@
 // 文件协议下验证最终单HTML：结构、播放、公式、调宽、时间轴、键盘与窄屏。
 // 运行 pnpm check；使用本机Chrome，不启动服务器。
 import assert from 'node:assert/strict'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { chromium } from 'playwright'
 // 三维视图回退到 SVG 时，用与画面相同的投影公式核对点的高度（Node 26 可直接导入项目里的 .ts）。
 import { project } from '../src/charts/surfaceGeometry.ts'
@@ -429,6 +429,33 @@ try {
     return { hits }
   })
   check('no-lesson-wording', lessonWording.hits.length === 0, lessonWording.hits.slice(0, 20))
+  // 页面不含外链/外部资源：所有 a[href] 都是站内 # 锚点；无 http(s) 链接/target="_blank"；Mark I 图注只留纯文本署名。
+  const externalLinks = await page.evaluate(() => {
+    const anchors = [...document.querySelectorAll('a[href]')]
+    const hrefs = anchors.map((a) => a.getAttribute('href') ?? '')
+    const visibleText = document.body.innerText ?? ''
+    const urls = visibleText.match(/https?:\/\/\S+/g) ?? []
+    const mark1 = [...document.querySelectorAll('figcaption')].find((el) => el.textContent.includes('Wikimedia Commons'))
+    return {
+      anchorCount: anchors.length,
+      nonHashHrefs: hrefs.filter((h) => !h.startsWith('#')),
+      httpAttributes: document.querySelectorAll('[href^="http"], [src^="http"], link[href^="http"]').length,
+      blankTargets: document.querySelectorAll('[target="_blank"]').length,
+      urlText: urls.slice(0, 10),
+      imgExternal: [...document.images].filter((img) => /^https?:/i.test(img.getAttribute('src') ?? '')).length,
+      mark1: mark1 ? {
+        text: mark1.textContent.replace(/\s+/g, ' ').trim(),
+        links: mark1.querySelectorAll('a').length,
+        images: mark1.querySelectorAll('img').length,
+      } : null,
+    }
+  })
+  check('no-external-links', externalLinks.anchorCount > 0 && externalLinks.nonHashHrefs.length === 0
+    && externalLinks.httpAttributes === 0 && externalLinks.blankTargets === 0 && externalLinks.urlText.length === 0
+    && externalLinks.imgExternal === 0
+    && externalLinks.mark1 && externalLinks.mark1.links === 0
+    && externalLinks.mark1.text.includes('来源：Wikimedia Commons。')
+    && !externalLinks.mark1.text.includes('http'), externalLinks)
   check('perceptron-step-order', chapterStructure[1].steps.map((s) => `${s.id}:${s.era}:${s.title}`).join() === 'step-perceptron-rule:1958:感知机与 Mark I,step-perceptron-book:1969:异或', chapterStructure[1].steps)
   check('hidden-step-order', chapterStructure[2].steps.map((s) => `${s.id}:${s.title}`).join() === 'step-hidden-hidden-layer:联想神经元就是隐藏层,step-hidden-why:一个带隐藏层的网络,step-hidden-repr:隐藏表示', chapterStructure[2].steps)
   check('mnist-step-order', chapterStructure[5].steps.map((s) => `${s.id}:${s.era ?? ''}:${s.title}`).join() === 'step-mnist-history:1989:从手写邮编到今天的大模型,step-mnist-replay::回放一次训练', chapterStructure[5].steps)
@@ -1711,6 +1738,11 @@ try {
       era: step?.querySelector('[data-era]')?.textContent ?? null,
       photos,
       wiring: wiring ? { w: wiring.naturalWidth, h: wiring.naturalHeight } : null,
+      // Mark I 照片图注只保留纯文本署名，不放外链。
+      caption: (() => {
+        const f = [...(step?.querySelectorAll('figcaption') ?? [])].find((el) => el.textContent.includes('Wikimedia Commons'))
+        return f ? { text: f.textContent.replace(/\s+/g, ' ').trim(), links: f.querySelectorAll('a').length } : null
+      })(),
       schematic: !!schematic,
       compare: !!document.querySelector('#step-hidden-hidden-layer svg[aria-label="单层网络与带隐藏层的网络对比"]'),
       people: [...step.querySelectorAll('table')].some((t) => t.querySelector('thead')?.textContent.includes('人物') && t.querySelector('tbody')?.textContent.includes('罗森布拉特')),
@@ -1724,6 +1756,10 @@ try {
   })
   check('mark1-figures', mark1.era === '1958' && mark1.photos.length === 2
     && mark1.photos[0].w === 600 && mark1.photos[1].w === 960 && mark1.photos.every((p) => p.inside)
+    && mark1.caption && mark1.caption.links === 0
+    && mark1.caption.text.includes('美国国家海军博物馆藏，公有领域。')
+    && mark1.caption.text.includes('来源：Wikimedia Commons。')
+    && !mark1.caption.text.includes('http')
     && mark1.schematic && mark1.compare && mark1.wiring?.w === 1119
     && mark1.people && mark1.layers && mark1.figureBetween && mark1.rule, mark1)
 
@@ -3405,6 +3441,72 @@ check('descent-cards-maximize-ready', descentBefore.cards.map((c) => c.key).join
     && mForward.legend.includes('三角') && mForward.legend.includes('目标')
     && mForward.cards.join() === 'curve-loss,curve-acc,readout' && mForward.weightsCard === 0,
     { ...mForward, legend: mForward.legend.slice(0, 120) })
+  // 第一层权重图：悬停/键盘聚焦触发官方 HoverCard，弹出 2 倍放大版（490×242；主图仍 245×121，不改变布局）。
+  const weightTrigger = mReplay.locator('[data-weight-zoom-trigger]')
+  const zoomState = () => page.evaluate(() => {
+    const step = document.getElementById('step-mnist-replay')
+    const popup = document.querySelector('[data-weight-zoom]')
+    const zoomCanvas = popup?.querySelector('[data-weight-zoom-canvas]')
+    const trigger = step?.querySelector('[data-weight-zoom-trigger]')
+    const main = step?.querySelector('[data-weight-figure] canvas')
+    const box = (el) => {
+      if (!el) return null
+      const r = el.getBoundingClientRect()
+      return { left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), bottom: Math.round(r.bottom), width: Math.round(r.width), height: Math.round(r.height) }
+    }
+    return {
+      open: !!popup && popup.getClientRects().length > 0,
+      popup: box(popup),
+      popupSnapshot: popup?.getAttribute('data-weight-snapshot') ?? null,
+      popupText: popup?.textContent.replace(/\s+/g, ' ').trim() ?? '',
+      buttons: popup?.querySelectorAll('button').length ?? 0,
+      canvas: zoomCanvas ? {
+        hook: zoomCanvas.hasAttribute('data-weight-zoom-canvas'),
+        attrW: zoomCanvas.width,
+        attrH: zoomCanvas.height,
+        snapshot: zoomCanvas.getAttribute('data-weight-snapshot'),
+        box: box(zoomCanvas),
+      } : null,
+      trigger: trigger ? {
+        tag: trigger.tagName,
+        label: trigger.getAttribute('aria-label') ?? '',
+        cursor: getComputedStyle(trigger).cursor,
+        focusable: trigger.tabIndex >= 0,
+        active: document.activeElement === trigger,
+      } : null,
+      main: main ? {
+        attrW: main.width,
+        attrH: main.height,
+        snapshot: main.getAttribute('data-weight-snapshot'),
+        box: box(main),
+      } : null,
+      viewport: { w: innerWidth, h: innerHeight },
+      docOverflow: document.documentElement.scrollWidth > innerWidth + 1,
+    }
+  })
+  const waitZoomOpen = () => page.waitForFunction(() => {
+    const el = document.querySelector('[data-weight-zoom]')
+    return !!el && el.getClientRects().length > 0
+  }, undefined, { timeout: 6000 })
+  const waitZoomClosed = () => page.waitForFunction(() => {
+    const el = document.querySelector('[data-weight-zoom]')
+    return !el || el.getClientRects().length === 0
+  }, undefined, { timeout: 6000 })
+  const zoomInitial = await zoomState()
+  await weightTrigger.hover()
+  await waitZoomOpen()
+  const zoomHover0 = await zoomState()
+  await page.mouse.move(0, 0)
+  await waitZoomClosed()
+  const zoomClosed0 = await zoomState()
+  // Base UI 的 focus 打开要求 :focus-visible；用键盘 Tab 从滑块移到触发区，而不是脚本 .focus()。
+  await mReplay.locator('[data-mnist-slider] input[type="range"]').focus()
+  await page.keyboard.press('Tab')
+  await waitZoomOpen()
+  const zoomFocus0 = await zoomState()
+  await page.evaluate(() => document.activeElement?.blur())
+  await waitZoomClosed()
+  const zoomBlur0 = await zoomState()
   // 用滑块键逐张跳到 51 / 99：读数与 100 张快照一一对应（1-based：第 52 / 100 张）。
   const mSlider = mReplay.locator('[data-mnist-slider] input[type="range"]')
   const mSeek = async (target) => {
@@ -3415,6 +3517,33 @@ check('descent-cards-maximize-ready', descentBefore.cards.map((c) => c.key).join
   }
   await mSeek(51)
   const mMidUi = await mnistUi()
+  await weightTrigger.hover()
+  await waitZoomOpen()
+  const zoomHover51 = await zoomState()
+  await page.screenshot({ path: path.join(out, 'mnist-weight-hover.png') })
+  await page.mouse.move(0, 0)
+  await waitZoomClosed()
+  const zoomClosed51 = await zoomState()
+  const zoomFits = (s) => s.open && s.popup && s.canvas && s.main
+    && s.popup.left >= -1 && s.popup.right <= s.viewport.w + 1
+    && s.popup.top >= -1 && s.popup.bottom <= s.viewport.h + 1
+    && s.canvas.hook && s.canvas.attrW === 490 && s.canvas.attrH === 242
+    && s.canvas.box.left >= s.popup.left - 1 && s.canvas.box.right <= s.popup.right + 1
+    && s.canvas.box.width > s.main.box.width * 1.5 && s.main.attrW === 245 && s.main.attrH === 121
+    && s.docOverflow === false
+  const zoomBase = (s) => zoomFits(s) && s.popupSnapshot === '0' && s.main.snapshot === '0'
+    && s.canvas.snapshot === '0' && s.popupText.includes('第一层权重') && s.popupText.includes('快照 1 / 100')
+    && s.buttons === 0 && Math.abs(s.canvas.attrW / s.canvas.attrH - 490 / 242) < 0.02
+  check('mnist-weight-zoom', zoomInitial.open === false && zoomInitial.trigger?.tag === 'BUTTON'
+    && zoomInitial.trigger.label.includes('放大查看第一层权重图') && zoomInitial.trigger.label.includes('第 1 / 100 张快照')
+    && zoomInitial.trigger.cursor === 'zoom-in' && zoomInitial.trigger.focusable
+    && zoomInitial.main.attrW === 245 && zoomInitial.main.attrH === 121 && zoomInitial.main.snapshot === '0'
+    && zoomBase(zoomHover0) && zoomClosed0.open === false
+    && zoomFocus0.open === true && zoomFocus0.trigger?.active === true && zoomBase(zoomFocus0) && zoomBlur0.open === false
+    && zoomFits(zoomHover51) && zoomHover51.popupSnapshot === '51' && zoomHover51.main.snapshot === '51'
+    && zoomHover51.canvas.snapshot === '51' && zoomHover51.popupText.includes('快照 52 / 100')
+    && zoomHover51.trigger.label.includes('第 52 / 100 张快照') && zoomClosed51.open === false,
+    { initial: zoomInitial, hover0: zoomHover0, closed0: zoomClosed0, focus0: zoomFocus0, blur0: zoomBlur0, hover51: zoomHover51, closed: zoomClosed51 })
   await mSeek(99)
   const mEndUi = await mnistUi()
   await mReplay.locator('button[data-sample="5"]').click()
@@ -3666,27 +3795,113 @@ check('descent-cards-maximize-ready', descentBefore.cards.map((c) => c.key).join
     && sBack.copy === 'Copy' && sBack.footer === null && sBack.shiki > 0
     && sBack.triggers.map((t) => `${t.file}:${t.selected}`).join() === 'mlp.py:true,data.py:false'
     && sBack.trees === 0 && sBack.collapses === 0, { file: sBack.file, marked: sBack.marked, text: sBack.text.slice(0, 60) })
-  // 代码配色与静态高亮行：token 走主题变量；train_step 高亮行是 --pos 浅底。
-  const codePalette = await page.evaluate(() => {
-    const block = [...document.querySelectorAll('#step-mnist-replay [data-code-block="source"]')].find((el) => el.getClientRects().length > 0)
-    const spans = [...block.querySelectorAll('[data-slot="code-block-line"] span[style]')]
-    const styleOf = (text) => spans.find((s) => s.textContent.trim() === text)?.getAttribute('style') ?? ''
-    const vars = [...new Set(spans.flatMap((s) => [...(s.getAttribute('style') ?? '').matchAll(/var\((--[a-z-]+)\)/g)].map((m) => m[1])))]
-    const hl = block.querySelector('[data-slot="code-block-line"][data-highlighted]')
+  // 代码配色：shadcn/ui 官方 Code Block 原版 shiki github-light / github-dark（不再使用页面主题 token）。
+  // 期望色值来自 shiki/themes/github-*.mjs：
+  //   github-light: keyword #D73A49, function #6F42C1, string #032F62, number #005CC5, comment #6A737D, plain #24292E
+  //   github-dark : keyword #F97583, function #B392F0, string #9ECBFF, number #79B8FF, comment #6A737D, plain #E1E4E8
+  const highlightPalette = {
+    light: { keyword: '#D73A49', fn: '#6F42C1', string: '#032F62', number: '#005CC5', comment: '#6A737D', plain: '#24292E' },
+    dark: { keyword: '#F97583', fn: '#B392F0', string: '#9ECBFF', number: '#79B8FF', comment: '#6A737D', plain: '#E1E4E8' },
+  }
+  const setDarkTheme = async (want) => {
+    const isDark = await page.evaluate(() => document.documentElement.classList.contains('dark'))
+    if (isDark === want) return
+    await page.locator('[data-theme-toggle]').click()
+    await page.waitForFunction((expected) => document.documentElement.classList.contains('dark') === expected, want)
+    await page.waitForTimeout(160)
+  }
+  /** 在当前激活的源码块里按 token 文本找实际 computed color（统一成 #RRGGBB）。 */
+  const paletteState = () => mReplay.evaluate((step) => {
+    const block = [...step.querySelectorAll('[data-code-block="source"]')].find((el) => el.getClientRects().length > 0)
+    const spans = [...(block?.querySelectorAll('[data-slot="code-block-line"] span[style]') ?? [])]
+    const norm = (el) => el.textContent.replace(/\s+/g, ' ').trim()
+    const hex = (el) => {
+      if (!el) return null
+      const m = getComputedStyle(el).color.match(/[\d.]+/g)
+      return m ? '#' + m.slice(0, 3).map((v) => Math.round(Number(v)).toString(16).padStart(2, '0')).join('').toUpperCase() : null
+    }
+    const pick = (pred) => {
+      const el = spans.find(pred)
+      return { color: hex(el), text: el ? norm(el).slice(0, 60) : null }
+    }
+    const styles = spans.map((s) => s.getAttribute('style') ?? '')
+    const hl = block?.querySelector('[data-slot="code-block-line"][data-highlighted]')
     return {
-      keyword: styleOf('def'),
-      fn: styleOf('sigmoid'),
-      num: styleOf('0.5'),
-      comment: spans.find((s) => s.textContent.includes('先占位'))?.getAttribute('style') ?? '',
-      vars,
+      file: block?.getAttribute('data-code-file') ?? null,
+      dark: document.documentElement.classList.contains('dark'),
+      keyword: pick((s) => norm(s) === 'def').color,
+      keywordReturn: pick((s) => norm(s) === 'return').color,
+      keywordImport: pick((s) => norm(s) === 'import').color,
+      fn: pick((s) => norm(s) === 'train_step' || norm(s) === 'read_idx').color,
+      fn2: pick((s) => norm(s) === 'sigmoid' || norm(s) === 'load_mnist').color,
+      string: pick((s) => norm(s).includes('train-labels-idx1-ubyte.gz')).color,
+      docstring: pick((s) => norm(s).includes('MNIST：从本地 data/')).color,
+      number: pick((s) => norm(s) === '0.5' || norm(s) === '08' || norm(s) === '1.0').color,
+      comment: pick((s) => norm(s).includes('先占位') || norm(s).includes('本地数据文件')).color,
+      identifier: pick((s) => norm(s) === 'cache' || norm(s) === 'data').color,
+      tokenStyles: {
+        count: spans.length,
+        withVars: styles.filter((s) => s.includes('var(')).length,
+        lightVars: styles.filter((s) => s.includes('--shiki-light')).length,
+        darkVars: styles.filter((s) => s.includes('--shiki-dark')).length,
+        vars: [...new Set(styles.flatMap((s) => [...s.matchAll(/(--[a-z-]+)\s*:/g)].map((m) => m[1])))].sort(),
+      },
       hlClass: hl?.className ?? '',
-      hlText: hl?.textContent.trim().slice(0, 30) ?? '',
+      hlText: hl?.textContent.replace(/\s+/g, ' ').trim().slice(0, 40) ?? '',
     }
   })
-  check('code-highlight-palette', codePalette.keyword.includes('var(--pos)') && codePalette.fn.includes('var(--target)')
-    && codePalette.num.includes('var(--neg)') && codePalette.comment.includes('var(--muted-foreground)')
-    && codePalette.vars.length > 0 && codePalette.vars.every((v) => ['--pos', '--target', '--neg', '--muted-foreground', '--fg'].includes(v))
-    && codePalette.hlClass.includes('bg-pos/15') && codePalette.hlText.startsWith('def train_step'), codePalette)
+  const paletteOk = (p, mode, kind) => {
+    const c = highlightPalette[mode]
+    if (!p || p.dark !== (mode === 'dark')) return false
+    if (p.keyword !== c.keyword || p.keywordReturn !== c.keyword || p.fn !== c.fn || p.fn2 !== c.fn
+      || p.number !== c.number || p.comment !== c.comment || p.identifier !== c.plain) return false
+    if (p.tokenStyles.withVars !== 0 || p.tokenStyles.vars.join() !== '--shiki-dark,--shiki-light'
+      || p.tokenStyles.lightVars !== p.tokenStyles.count || p.tokenStyles.darkVars !== p.tokenStyles.count) return false
+    // 可区分性：函数名 ≠ 关键字，数字 ≠ 关键字/函数名，注释 ≠ 普通标识符。
+    if ([p.fn === p.keyword, p.number === p.keyword, p.fn === p.number, p.comment === p.plain, p.identifier === p.comment].some(Boolean)) return false
+    if (kind === 'data') {
+      if (p.keywordImport !== c.keyword || p.string !== c.string || p.docstring !== c.string) return false
+      // 字符串 ≠ 关键字/函数名/数字/注释/标识符；docstring 与普通字符串同色（github 原版行为）。
+      if ([p.string === p.keyword, p.string === p.fn, p.string === p.number, p.string === p.comment, p.string === p.identifier].some(Boolean)) return false
+    }
+    return true
+  }
+  await setDarkTheme(true)
+  const mlpDark = await paletteState()
+  await setDarkTheme(false)
+  const mlpLight = await paletteState()
+  await setDarkTheme(true)
+  await mReplay.locator('[data-source-tab="data.py"]').click()
+  await page.waitForFunction(() => {
+    const step = document.querySelector('#step-mnist-replay')
+    const block = [...(step?.querySelectorAll('[data-code-block="source"]') ?? [])].find((el) => el.getClientRects().length > 0)
+    return !!block && block.getAttribute('data-code-file') === 'data.py'
+      && block.querySelector('[data-slot="code-block-title"]')?.textContent.trim() === 'data.py'
+      && block.querySelectorAll('[data-slot="code-block-line"] span[class*="shiki-light"]').length > 0
+  }, undefined, { timeout: 15000 })
+  const dataDark = await paletteState()
+  await setDarkTheme(false)
+  const dataLight = await paletteState()
+  await setDarkTheme(true)
+  await mReplay.locator('[data-source-tab="mlp.py"]').click()
+  await page.waitForFunction(() => {
+    const step = document.querySelector('#step-mnist-replay')
+    const block = [...(step?.querySelectorAll('[data-code-block="source"]') ?? [])].find((el) => el.getClientRects().length > 0)
+    const marked = [...(block?.querySelectorAll('[data-line]') ?? [])].filter((el) => el.hasAttribute('data-highlighted')).length
+    return !!block && block.getAttribute('data-code-file') === 'mlp.py' && marked === 8
+      && block.querySelectorAll('[data-slot="code-block-line"] span[class*="shiki-light"]').length > 0
+  }, undefined, { timeout: 15000 })
+  const builtPath = fileURLToPath(page.url().split('#')[0])
+  const builtHtml = readFileSync(builtPath, 'utf8')
+  const codeThemePath = fileURLToPath(new URL('../src/lib/code-theme.ts', import.meta.url))
+  check('code-highlight-palette',
+    paletteOk(mlpDark, 'dark', 'mlp') && paletteOk(mlpLight, 'light', 'mlp')
+    && paletteOk(dataDark, 'dark', 'data') && paletteOk(dataLight, 'light', 'data')
+    && mlpDark.file === 'mlp.py' && dataDark.file === 'data.py'
+    && mlpDark.hlClass.includes('bg-pos/15') && mlpDark.hlText.startsWith('def train_step')
+    && !builtHtml.includes('lesson-code-light') && !builtHtml.includes('lesson-code-dark')
+    && !existsSync(codeThemePath),
+    { mlpDark, mlpLight, dataDark, dataLight, built: { oldThemeNames: builtHtml.includes('lesson-code-light') || builtHtml.includes('lesson-code-dark'), codeThemeExists: existsSync(codeThemePath) } })
   // 页面/回放步骤清理：不再有「读懂代码」「源码浏览器」、旧 8 行面板/步进/速度/下一快照/行读数/1000 条记录/12 张快照等文案。
   const mClean = await page.evaluate(() => {
     const step = document.getElementById('step-mnist-replay')
@@ -3707,13 +3922,64 @@ check('descent-cards-maximize-ready', descentBefore.cards.map((c) => c.key).join
   check('mnist-copy-clean', mClean.hits.length === 0 && mClean.globalHits.length === 0 && !mClean.codeAnchor
     && mClean.weightsCard === 0 && mClean.titles.join() === '回放一次训练', mClean)
   await page.screenshot({ path: path.join(out, '09-mnist.png') })
+  // 快照滑块行：右侧读数在任何宽度都单行（「100 / 100」最长），空间不足时先压缩滑块；1440/900/768 先测，390 在移动端补测。
+  const sliderReadoutSamples = []
+  const sliderReadout = () => mReplay.evaluate((step) => {
+    const row = step.querySelector('[data-mnist-slider]')
+    const readout = row?.querySelector('[data-slider-readout]')
+    const slider = row?.querySelector('[data-slot="slider"]')
+    const status = step.querySelector('[data-demo-controls]')
+    const root = step.querySelector('[data-mnist-index]')
+    if (!row || !readout || !slider) return null
+    const rect = readout.getBoundingClientRect()
+    const rowRect = row.getBoundingClientRect()
+    const style = getComputedStyle(readout)
+    const lineHeight = parseFloat(style.lineHeight)
+    return {
+      text: readout.textContent.replace(/\s+/g, ' ').trim(),
+      index: root?.getAttribute('data-mnist-index') ?? null,
+      lines: readout.getClientRects().length,
+      height: +rect.height.toFixed(1),
+      lineHeight: Number.isFinite(lineHeight) ? lineHeight : +rect.height.toFixed(1),
+      whiteSpace: style.whiteSpace,
+      scrollOverflow: readout.scrollWidth - readout.clientWidth,
+      rowOverflow: row.scrollWidth - row.clientWidth,
+      rowRight: +rowRect.right.toFixed(1),
+      sliderWidth: +slider.getBoundingClientRect().width.toFixed(1),
+      statusOverflow: status ? status.scrollWidth - status.clientWidth : 0,
+      docOverflow: document.documentElement.scrollWidth > innerWidth + 1,
+      viewportWidth: innerWidth,
+    }
+  })
+  const collectSliderReadout = async (label) => {
+    await mReplay.locator('[data-mnist-slider]').scrollIntoViewIfNeeded()
+    const sample = await sliderReadout()
+    sliderReadoutSamples.push({ label, ...sample })
+    return sample
+  }
+  for (const width of [1440, 900, 768]) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.waitForTimeout(200)
+    await collectSliderReadout(`${width}:start`)
+  }
+  await mSeek(99)
+  for (const width of [1440, 900, 768]) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.waitForTimeout(200)
+    await collectSliderReadout(`${width}:end`)
+  }
+  await mReplay.getByRole('button', { name: '重置' }).click()
+  await page.waitForFunction(() => document.querySelector('#step-mnist-replay [data-mnist-index]')?.getAttribute('data-mnist-index') === '0')
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.waitForTimeout(200)
 
   // 演示区所有按钮都走 shadcn Button 原生变体：普通按钮是 outline / 选中或进行中用 default；
   // 小框卡片头部的最大化按钮用原生 ghost + icon-sm，除此之外不再有 ghost 或自定义边框/底色。
-  // 代码面板内部是官方 Code Block 自带的复制按钮（ghost + icon-xs），单独在代码块断言里核对，不计入演示控件。
+  // 代码面板内部是官方 Code Block 自带的复制按钮（ghost + icon-xs）；权重图的 HoverCard 触发区是原生 button；
+  // 两者都在各自断言里核对，不计入演示控件变体检查。
   const demoSteps = ['step-neuron-andor', 'step-perceptron-rule', 'step-perceptron-book', 'step-hidden-repr', 'step-descent-lms', 'step-backprop-bp', 'step-mnist-replay']
   const demoButtons = await page.evaluate((ids) => ids.flatMap((id) => [...document.querySelectorAll(`#${id} button`)]
-    .filter((b) => !b.closest('[data-slot="code-block"]') && !b.closest('[data-slot="tabs"]'))
+    .filter((b) => !b.closest('[data-slot="code-block"]') && !b.closest('[data-slot="tabs"]') && !b.hasAttribute('data-weight-zoom-trigger'))
     .map((b) => ({
     step: id,
     name: b.getAttribute('aria-label') || b.textContent.trim(),
@@ -3876,6 +4142,22 @@ check('descent-cards-maximize-ready', descentBefore.cards.map((c) => c.key).join
   await page.screenshot({ path: path.join(out, '08-mobile.png') })
   // 回放步骤窄屏：一次前向在 390 宽内完整显示；源码 Tabs 在演示下方，标签在代码块上方，长代码在代码区内部滚动，页面无横向溢出。
   await jump('step-mnist-replay')
+  // 390 窄屏的滑块读数：初始与末尾（100 / 100）都单行；滑块仍可键盘拖动。
+  await mReplay.locator('[data-mnist-slider]').scrollIntoViewIfNeeded()
+  await collectSliderReadout('390:start')
+  await mSeek(99)
+  await collectSliderReadout('390:end')
+  await mReplay.getByRole('button', { name: '重置' }).click()
+  await page.waitForFunction(() => document.querySelector('#step-mnist-replay [data-mnist-index]')?.getAttribute('data-mnist-index') === '0')
+  check('mnist-slider-readout-single-line', sliderReadoutSamples.length === 8
+    && sliderReadoutSamples.every((s) => s && s.lines === 1 && s.height <= s.lineHeight + 2 && s.whiteSpace === 'nowrap'
+      && s.scrollOverflow <= 1 && s.rowOverflow <= 2 && s.statusOverflow <= 2 && !s.docOverflow
+      && s.sliderWidth >= 60 && s.rowRight <= s.viewportWidth + 2)
+    && sliderReadoutSamples.filter((s) => s.label.endsWith(':start')).every((s) => s.index === '0' && s.text === '1 / 100')
+    && sliderReadoutSamples.filter((s) => s.label.endsWith(':end')).every((s) => s.index === '99' && s.text === '100 / 100')
+    && ['1440:start', '900:start', '768:start', '390:start', '1440:end', '900:end', '768:end', '390:end']
+      .every((label) => sliderReadoutSamples.some((s) => s.label === label)),
+    sliderReadoutSamples)
   await page.waitForFunction(() => {
     const step = document.querySelector('#step-mnist-replay')
     const block = [...(step?.querySelectorAll('[data-code-block="source"]') ?? [])].find((el) => el.getClientRects().length > 0)
@@ -3910,11 +4192,54 @@ check('descent-cards-maximize-ready', descentBefore.cards.map((c) => c.key).join
       weightInViewport: w.left >= -1 && w.right <= innerWidth + 1,
     }
   })
+  await page.screenshot({ path: path.join(out, '10-mobile-code.png') })
+  // 390 窄屏悬停第一层权重图：弹出层收在视口内、画布等比缩小；主画布仍 245×121。
+  await mReplay.locator('[data-weight-zoom-trigger]').scrollIntoViewIfNeeded()
+  await weightTrigger.hover()
+  await waitZoomOpen()
+  const mobileZoom = await page.evaluate(() => {
+    const step = document.getElementById('step-mnist-replay')
+    const popup = document.querySelector('[data-weight-zoom]')
+    const canvas = popup?.querySelector('[data-weight-zoom-canvas]')
+    const main = step?.querySelector('[data-weight-figure] canvas')
+    const index = step?.querySelector('[data-mnist-index]')?.getAttribute('data-mnist-index') ?? null
+    const box = (el) => {
+      if (!el) return null
+      const r = el.getBoundingClientRect()
+      return { left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), bottom: Math.round(r.bottom), width: Math.round(r.width), height: Math.round(r.height) }
+    }
+    const pr = box(popup)
+    const cr = box(canvas)
+    return {
+      open: !!popup && popup.getClientRects().length > 0,
+      index,
+      snapshot: popup?.getAttribute('data-weight-snapshot') ?? null,
+      canvasSnapshot: canvas?.getAttribute('data-weight-snapshot') ?? null,
+      attrW: canvas?.width ?? 0,
+      attrH: canvas?.height ?? 0,
+      popup: pr,
+      canvasBox: cr,
+      text: popup?.textContent.replace(/\s+/g, ' ').trim() ?? '',
+      popupInViewport: !!pr && pr.left >= -1 && pr.right <= innerWidth + 1 && pr.top >= -1 && pr.bottom <= innerHeight + 1,
+      canvasInside: !!(pr && cr) && cr.left >= pr.left - 1 && cr.right <= pr.right + 1 && cr.top >= pr.top - 1 && cr.bottom <= pr.bottom + 1,
+      canvasWidthOk: !!cr && cr.width <= innerWidth - 16 && cr.width > 160,
+      mainW: main?.width ?? 0,
+      docOverflow: document.documentElement.scrollWidth > innerWidth + 1,
+    }
+  })
+  await page.screenshot({ path: path.join(out, 'mnist-weight-hover-mobile.png') })
+  await page.mouse.move(0, 0)
+  await waitZoomClosed()
   check('mobile-source-fits', mobileSource.tabs === 1 && mobileSource.listInViewport && mobileSource.listAboveCode
     && mobileSource.codeInViewport && mobileSource.preInside && mobileSource.preScrollsY && !mobileSource.docOverflow
     && mobileSource.triggersVisible === 2 && mobileSource.trees === 0 && mobileSource.title === 'mlp.py' && mobileSource.marked === 8
-    && mobileSource.networkInViewport && mobileSource.weightInViewport, mobileSource)
-  await page.screenshot({ path: path.join(out, '10-mobile-code.png') })
+    && mobileSource.networkInViewport && mobileSource.weightInViewport
+    && mobileZoom.open && mobileZoom.popupInViewport && mobileZoom.canvasInside && mobileZoom.canvasWidthOk
+    && !mobileZoom.docOverflow && mobileZoom.attrW === 490 && mobileZoom.attrH === 242
+    && mobileZoom.snapshot === mobileZoom.index && mobileZoom.canvasSnapshot === mobileZoom.index
+    && mobileZoom.mainW === 245 && mobileZoom.text.includes('第一层权重')
+    && mobileZoom.text.includes(`快照 ${Number(mobileZoom.index) + 1} / 100`),
+    { source: mobileSource, zoom: mobileZoom })
   // 移动端主题按钮在抽屉页脚：打开目录后切换，再关掉抽屉。
   await mobileTrigger.click()
   await page.getByRole('dialog').waitFor()
