@@ -3987,7 +3987,7 @@ check('descent-cards-maximize-ready', descentBefore.cards.map((c) => c.key).join
     && summaryBottom.chapter === '小结' && summaryBottom.step === '小结' && summaryBottom.current === 'page'
     && summaryBottom.separators === 0 && summaryBottom.activeStepLinks === 0 && summaryBottom.legacy === 0
     && summaryBottom.sectionScene === '6' && summaryBottom.sectionStep === '0' && summaryBottom.stepsInside === 0, summaryBottom)
-  // 页脚：官方 Separator + 英文署名 + 主题蓝 Badge；无外链、随正文滚动、不固定。
+  // 页脚：官方 Separator + 英文署名 + 官方 Badge（outline 默认配色，不加主题色）；无外链、随正文滚动、不固定。
   // 间距：小结末段 → 页脚 40–56px；页脚 → 滚动区底 16–24px（1440 与 390 都核对）。
   const footerState = () => page.evaluate(() => {
     const el = document.querySelector('[data-page-footer]')
@@ -4002,12 +4002,18 @@ check('descent-cards-maximize-ready', descentBefore.cards.map((c) => c.key).join
     const badge = el?.querySelector('[data-slot="badge"]')
     const badgeRect = badge?.getBoundingClientRect()
     const badgeStyle = badge ? getComputedStyle(badge) : null
-    // 用探针解析当前主题的 --neg，与 Badge 的实际文字色比较；背景/边框由 token 类控制。
-    const probe = document.createElement('span')
-    probe.style.cssText = 'position:absolute;visibility:hidden;color:var(--neg)'
-    document.body.appendChild(probe)
-    const negColor = getComputedStyle(probe).color
-    probe.remove()
+    // 用探针解析当前主题的 --foreground / --border / --background，与 Badge 的 outline 默认色比较（不再用 --neg）。
+    const probe = (css, prop) => {
+      const el = document.createElement('span')
+      el.style.cssText = `position:absolute;visibility:hidden;${css}`
+      document.body.appendChild(el)
+      const value = getComputedStyle(el)[prop]
+      el.remove()
+      return value
+    }
+    const foregroundColor = probe('color:var(--foreground)', 'color')
+    const borderColor = probe('border-top:1px solid var(--border)', 'borderTopColor')
+    const backgroundColor = probe('background-color:var(--background)', 'backgroundColor')
     return {
       exists: !!el,
       text: el?.textContent.replace(/\s+/g, ' ').trim() ?? null,
@@ -4038,13 +4044,16 @@ check('descent-cards-maximize-ready', descentBefore.cards.map((c) => c.key).join
       badgeCount: el?.querySelectorAll('[data-slot="badge"]').length ?? -1,
       badge: badge ? {
         slot: badge.getAttribute('data-slot'),
+        variant: badge.getAttribute('data-variant') ?? null,
         modelHook: badge.hasAttribute('data-footer-model'),
         text: badge.textContent.replace(/\s+/g, ' ').trim(),
         color: badgeStyle?.color ?? null,
-        negColor,
+        foregroundColor,
         backgroundColor: badgeStyle?.backgroundColor ?? null,
+        tokenBackgroundColor: backgroundColor,
         borderTopWidth: badgeStyle ? parseFloat(badgeStyle.borderTopWidth) : -1,
         borderTopColor: badgeStyle?.borderTopColor ?? null,
+        borderColor,
         classes: badge.getAttribute('class') ?? '',
         visible: !!badgeRect && badgeRect.width > 0 && badgeRect.height > 0 && !!r && badgeRect.left >= r.left - 1 && badgeRect.right <= r.right + 1,
       } : null,
@@ -4056,11 +4065,17 @@ check('descent-cards-maximize-ready', descentBefore.cards.map((c) => c.key).join
     && m.separator && m.separator.count === 1 && m.separator.hook && m.separator.orientation === 'horizontal'
     && m.separator.visible && m.separator.withinFooter && m.separator.width >= 100
     && m.footerWidth !== null && Math.abs(m.separator.width - m.footerWidth) <= 2
-    && m.badgeCount === 1 && m.badge && m.badge.slot === 'badge' && m.badge.modelHook
+    && m.badgeCount === 1 && m.badge && m.badge.slot === 'badge' && m.badge.variant === 'outline' && m.badge.modelHook
     && m.badge.text === 'DeepSeek-V4.1-Flash-1214' && m.badge.visible
-    && m.badge.color === m.badge.negColor
-    && ['border-neg/40', 'bg-neg/10', 'text-neg'].every((c) => m.badge.classes.includes(c))
-    && m.badge.borderTopWidth > 0 && m.badge.backgroundColor !== 'rgba(0, 0, 0, 0)'
+    // 官方 outline 默认配色：文字取 --foreground、边框取 --border、背景透明；不再加主题色覆盖（蓝/橘/青绿）。
+    && m.badge.color === m.badge.foregroundColor
+    && m.badge.borderTopColor === m.badge.borderColor
+    && m.badge.backgroundColor === 'rgba(0, 0, 0, 0)'
+    && m.badge.backgroundColor !== m.badge.tokenBackgroundColor
+    && m.badge.borderTopWidth > 0
+    && m.badge.classes.includes('border-border') && m.badge.classes.includes('text-foreground')
+    && !/(?:^|\s)(?:border|bg|text)-neg(?:\/|\s|$)/.test(m.badge.classes)
+    && !/(?:^|\s)text-(?:pos|target|highlight)(?:\/|\s|$)/.test(m.badge.classes)
     && m.gapAbove >= 40 && m.gapAbove <= 56 && m.gapBelow >= 16 && m.gapBelow <= 24
   const footerAtBottom = await footerState()
   check('page-footer', footerOk(footerAtBottom) && footerAtBottom.scrollTop >= footerAtBottom.maxScroll - 2, footerAtBottom)
@@ -4301,7 +4316,7 @@ check('descent-cards-maximize-ready', descentBefore.cards.map((c) => c.key).join
     && mobileZoom.mainW === 245 && mobileZoom.text.includes('第一层权重')
     && mobileZoom.text.includes(`快照 ${Number(mobileZoom.index) + 1} / 100`),
     { source: mobileSource, zoom: mobileZoom })
-  // 390 页脚：滚到底核对间距、Separator 宽度、Badge 主题蓝与溢出；与 1440 用同一套 footerOk。
+  // 390 页脚：滚到底核对间距、Separator 宽度、Badge 默认配色与溢出；与 1440 用同一套 footerOk。
   await scrollMainToBottom()
   await page.waitForFunction(() => document.querySelector('[data-scene-chip][data-active="true"]')?.getAttribute('data-scene-chip') === '6')
   const mobileFooter = await footerState()
